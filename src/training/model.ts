@@ -39,9 +39,11 @@ export type Workout = Session & {
   ended: number
   duration: number
   tx: string
-  origin: 'Manual' | 'Apple Health'
+  origin: 'Manual' | 'Apple Health' | 'Health Connect'
   external?: string
 }
+export const isHealthOrigin = (origin: Workout['origin']) =>
+  origin === 'Apple Health' || origin === 'Health Connect'
 export type CheckIn = {
   date: string
   unit: Unit
@@ -449,8 +451,11 @@ export function checkTraining(t: Training) {
     )
     check(w.duration <= Math.ceil((w.ended - w.started) / 1000))
     check(
-      w.origin === 'Apple Health'
-        ? !!w.external && w.id.startsWith('hk-') && !w.blocks.length && w.duration > 0
+      isHealthOrigin(w.origin)
+        ? !!w.external &&
+            (w.origin === 'Health Connect' ? w.id.startsWith('hc-') : w.id.startsWith('hk-')) &&
+            !w.blocks.length &&
+            w.duration > 0
         : w.origin === 'Manual' &&
             w.blocks.length > 0 &&
             w.blocks.every((b) => b.sets.every((s) => s.done)),

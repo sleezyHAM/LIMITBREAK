@@ -1,3 +1,4 @@
+import { androidShareText, isAndroidHost } from './android.ts'
 import { Arena, LiveLink } from './live-ui.tsx'
 import { useState } from 'react'
 import { ChevronRight, Trophy, Copy, Share2, Trash2, Swords, ArrowLeft } from 'lucide-react'
@@ -77,6 +78,14 @@ function Manual(ui: UI) {
       '\n' +
       iphoneLink +
       '/'
+    if (isAndroidHost()) {
+      try {
+        await androidShareText('LIMITBREAK · Weekly rivals', invitation)
+        return
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return
+      }
+    }
     if (navigator.share) {
       try {
         await navigator.share({ title: 'LIMITBREAK · Weekly rivals', text: invitation })

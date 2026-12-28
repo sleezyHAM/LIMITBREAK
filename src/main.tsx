@@ -1,3 +1,4 @@
+import { isAndroidHost, setAndroidBackHandler, triggerHaptic } from './android.ts'
 import { CloudRoot, CloudDialog } from './cloud-ui.tsx'
 import { BackupCenter, RecoveryList, Preview, FilePanel } from './recovery.tsx'
 import { requestRetention } from './storage.ts'
@@ -673,8 +674,7 @@ function App() {
             delta +
             ' XP'
         notify(text)
-        if (next.profile.haptics && navigator.vibrate)
-          navigator.vibrate(level > was ? [35, 40, 55] : 20)
+        if (next.profile.haptics) triggerHaptic(level > was ? 'levelUp' : 'light')
       } else if (c.type === 'realm') {
         notify(
           c.action.op === 'equip'
@@ -760,6 +760,31 @@ function App() {
       return false
     }
   }
+  const modalRef = useRef<ModalState | undefined>(undefined)
+  const pageRef = useRef<Page>('Home')
+  modalRef.current = modal
+  pageRef.current = page
+  useEffect(() => {
+    setAndroidBackHandler(() => {
+      if (modalRef.current) {
+        close()
+        return true
+      }
+      const openDialog = Array.from(
+        document.querySelectorAll<HTMLDialogElement>('dialog[open]'),
+      ).at(-1)
+      if (openDialog) {
+        openDialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+        return true
+      }
+      if (pageRef.current !== 'Home') {
+        go('Home')
+        return true
+      }
+      return false
+    })
+    return () => setAndroidBackHandler(undefined)
+  }, [])
   useEffect(() => {
     const refresh = () => {
       void run({ type: 'tick' })
@@ -937,5 +962,5 @@ function App() {
 }
 installHealthBridge()
 createRoot(document.getElementById('root')!).render(<App />)
-if (import.meta.env.PROD && 'serviceWorker' in navigator)
+if (import.meta.env.PROD && !isAndroidHost() && 'serviceWorker' in navigator)
   navigator.serviceWorker.register('/sw.js').catch(console.error)

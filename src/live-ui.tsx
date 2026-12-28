@@ -20,6 +20,7 @@ import {
   Radio,
   Check,
 } from 'lucide-react'
+import { androidShareText, isAndroidHost } from './android.ts'
 import { keys, names } from './rules.ts'
 import { Wire, channelFor } from './relay.ts'
 import {
@@ -291,6 +292,14 @@ function Invite({ g, ui }: { g: Guild; ui: UI }) {
   const url = location.origin + '/#guild=' + invitation(g)
   async function share(copy: boolean) {
     try {
+      if (!copy && isAndroidHost()) {
+        await androidShareText(
+          'Join ' + g.room + ' · LIMITBREAK',
+          'Join ' + g.room + ' on LIMITBREAK',
+          url,
+        )
+        return
+      }
       if (!copy && navigator.share) {
         await navigator.share({ title: 'Join ' + g.room + ' · LIMITBREAK', url })
         return

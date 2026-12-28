@@ -1,5 +1,6 @@
 import { WeeklyLink } from './weekly.tsx'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { androidBiometricStatus, androidSetBiometricLock } from './android.ts'
 import { Check, Download, Upload, ChevronRight, Shield, X, CalendarDays } from 'lucide-react'
 import {
   catalog,
@@ -14,7 +15,7 @@ import {
 } from './rules.ts'
 import { Importance, LossPreview, TierGuide } from './importance.tsx'
 import { day, deadline, shift, risk, resting, priorMisses, type Profile } from './engine.ts'
-import { androidPhone, pcModel, iphoneLink } from './device.ts'
+import { androidApp, androidPhone, pcModel, iphoneLink } from './device.ts'
 import { Options } from './realm/preferences.tsx'
 import { backup, readExport, protectedSave, protect } from './storage.ts'
 import { Dialog, Glyph, Portrait, type UI } from './ui.tsx'
@@ -367,6 +368,44 @@ function LockSettings() {
     </details>
   )
 }
+function BiometricSettings() {
+  const [state, setState] = useState<{ available: boolean; enabled: boolean }>()
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+  useEffect(() => {
+    if (!androidApp()) return
+    void androidBiometricStatus()
+      .then(setState)
+      .catch(() => {})
+  }, [])
+  if (!state?.available) return null
+  return (
+    <div className="note stack">
+      <Toggle
+        value={state.enabled}
+        change={async (next) => {
+          if (busy) return
+          setBusy(true)
+          setNote('')
+          try {
+            setState(await androidSetBiometricLock(next))
+          } catch (e) {
+            setNote(e instanceof Error ? e.message : 'Biometric authentication cancelled.')
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        Require device biometrics to open
+      </Toggle>
+      <small>
+        Uses Android fingerprint, face or screen lock when returning to LIMITBREAK. Local save
+        encryption stays separate.
+      </small>
+      {note && <small role="alert">{note}</small>}
+    </div>
+  )
+}
 export function SettingsForm(ui: UI) {
   const [encrypted, load] = useState(''),
     [backupPass, enter] = useState('')
@@ -382,10 +421,20 @@ export function SettingsForm(ui: UI) {
       <div className="stack">
         <details>
           <summary>
-            {androidPhone ? 'Android & offline access' : 'Install on iPhone & offline access'}
+            {androidApp()
+              ? 'Android app & offline access'
+              : androidPhone
+                ? 'Android & offline access'
+                : 'Install on iPhone & offline access'}
           </summary>
           <div className="stack">
-            {androidPhone ? (
+            {androidApp() ? (
+              <p>
+                You are running the dedicated Android app. The game bundle lives on this device and
+                starts offline without Chrome. Your save uses dedicated app storage. Enable Cloud
+                saves or export a backup file before uninstalling or switching devices.
+              </p>
+            ) : androidPhone ? (
               <p>
                 Launch LIMITBREAK online first. Your Android app uses your browser’s game data. Use
                 the same browser profile each time. If you change devices, use Home → Cloud saves →
@@ -417,9 +466,11 @@ export function SettingsForm(ui: UI) {
               the AI tab to set up on-device drafts.
             </p>
             <small>
-              {navigator.serviceWorker?.controller
-                ? 'Offline worker active on this device.'
-                : 'Offline worker has not taken control yet. Reopen online to check again.'}
+              {androidApp()
+                ? 'Bundled offline Android assets active on this device.'
+                : navigator.serviceWorker?.controller
+                  ? 'Offline worker active on this device.'
+                  : 'Offline worker has not taken control yet. Reopen online to check again.'}
             </small>
           </div>
         </details>
@@ -518,6 +569,7 @@ export function SettingsForm(ui: UI) {
         ) : (
           <LockSettings />
         )}
+        <BiometricSettings />
         <button
           className="secondary"
           onClick={() => backup().catch(() => warn('Could not export save.'))}

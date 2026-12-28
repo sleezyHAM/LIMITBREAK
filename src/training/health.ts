@@ -1,7 +1,11 @@
+import { createAndroidHealthBridge, isAndroidHost } from '../android.ts'
 import { day } from '../engine.ts'
 import { check, checkHealthDay, type HealthDay, type Training } from './model.ts'
 export const scopes = ['workouts', 'steps', 'distance', 'sleep'] as const
 export type Scope = (typeof scopes)[number]
+export type HealthProvider = 'Apple Health' | 'Health Connect'
+export const healthProvider = (): HealthProvider =>
+  isAndroidHost() ? 'Health Connect' : 'Apple Health'
 export type HealthWorkout = { uuid: string; started: number; ended: number; seconds: number }
 export type HealthBatch = { workouts: HealthWorkout[]; days: HealthDay[] }
 export interface HealthBridge {
@@ -26,7 +30,7 @@ export function validateImport(x: HealthWorkout, now: number) {
       Number.isInteger(x.seconds) &&
       x.seconds > 0 &&
       x.seconds <= Math.ceil((x.ended - x.started) / 1000),
-    'Apple Health returned invalid workout details.',
+    `${healthProvider()} returned invalid workout details.`,
   )
 }
 export async function reviewHealth(
@@ -39,7 +43,12 @@ export async function reviewHealth(
     consent && selected.length && selected.every((s) => scopes.includes(s)),
     'Choose data types and allow read access first.',
   )
-  check(bridge && (await bridge.available()), 'Apple Health requires the iOS app.')
+  check(
+    bridge && (await bridge.available()),
+    isAndroidHost()
+      ? 'Health Connect is unavailable on this device.'
+      : 'Apple Health requires the iOS app.',
+  )
   await bridge.requestRead([...selected])
   const from = now - 30 * 86400000
   const raw = await bridge.read([...selected], from, now)
@@ -90,9 +99,13 @@ export function matches(
   return (overlap > 0 && overlap >= shorter * 0.5) || Math.abs(a.started - b.started) <= 120000
 }
 
-// The web build exposes no Health bridge. The iOS host registers a reply handler
-// for the bundled origin. Requesting access always requires a UI action.
+// The web build exposes no Health bridge. Native iOS (HealthKit) and dedicated Android
+// (Health Connect) hosts register a read-only bridge on the trusted origin.
 export function installHealthBridge() {
+  if (isAndroidHost()) {
+    window.limitbreakHealth = createAndroidHealthBridge()
+    return
+  }
   if (location.protocol !== 'capacitor:' || location.hostname !== 'localhost') return
   const handler = (
     window as Window & {

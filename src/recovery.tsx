@@ -1,4 +1,5 @@
-import { androidPhone } from './device.ts'
+import { androidApp, androidPhone } from './device.ts'
+import { androidShareFile } from './android.ts'
 import { boardStats } from './duties.ts'
 import { useEffect, useState } from 'react'
 import {
@@ -16,13 +17,13 @@ import { useLinked, CloudLink } from './cloud-ui.tsx'
 import { totals, type Save } from './engine.ts'
 import { Dialog, type UI } from './ui.tsx'
 import {
-  downloadFile,
   prepareBackup,
   protectedSave,
   recoveryList,
   recoveryFailed,
   readPoint,
   requestRetention,
+  saveBackupFile,
   verifyCopy,
   readExport,
 } from './storage.ts'
@@ -204,6 +205,7 @@ export function RecoveryList({
   )
 }
 function canSend(file: File) {
+  if (androidApp()) return true
   try {
     return !!navigator.share && !!navigator.canShare?.({ files: [file] })
   } catch {
@@ -222,9 +224,11 @@ function ExportPanel() {
     <section className="backup-card">
       <h3>1. Save a separate copy</h3>
       <p>
-        {androidPhone
-          ? 'Save the encrypted file somewhere private outside this phone.'
-          : 'On iPhone, choose Save to Files → iCloud Drive. If you see Download backup instead, move the file from Downloads to iCloud Drive.'}{' '}
+        {androidApp()
+          ? 'Save the encrypted file to Google Drive, Downloads or another safe location outside this phone.'
+          : androidPhone
+            ? 'Save the encrypted file somewhere private outside this phone.'
+            : 'On iPhone, choose Save to Files → iCloud Drive. If you see Download backup instead, move the file from Downloads to iCloud Drive.'}{' '}
         Keep your last verified copy.
       </p>
       {locked ? (
@@ -310,7 +314,15 @@ function ExportPanel() {
               className="primary"
               onClick={async () => {
                 try {
-                  await navigator.share({ files: [file] })
+                  if (androidApp()) {
+                    await androidShareFile(
+                      file.name,
+                      await file.text(),
+                      file.type || 'application/json',
+                    )
+                  } else {
+                    await navigator.share({ files: [file] })
+                  }
                 } catch (e) {
                   if (!(e instanceof Error && e.name === 'AbortError'))
                     warn(
@@ -320,15 +332,19 @@ function ExportPanel() {
               }}
             >
               <Share size={17} />
-              Save to Files
+              {androidApp() ? 'Share backup' : 'Save to Files'}
             </button>
           )}
           <button
             className={canSend(file) ? 'secondary' : 'primary'}
-            onClick={() => downloadFile(file)}
+            onClick={() =>
+              void saveBackupFile(file).catch(() =>
+                warn('Could not save the backup file. Try Share backup or check storage.'),
+              )
+            }
           >
             <Download size={17} />
-            Download backup
+            {androidApp() ? 'Save backup file' : 'Download backup'}
           </button>
           <button className="textbtn" onClick={() => prepared(undefined)}>
             Prepare another copy

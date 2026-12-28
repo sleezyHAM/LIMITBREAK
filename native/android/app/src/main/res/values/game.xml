@@ -1,7 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="obsidian">#111318</color>
+    <color name="gold">#E3B968</color>
+    <color name="ink">#F3F5F8</color>
+    <color name="muted">#B3BCC9</color>
+
     <string name="app_name" translatable="false">LIMITBREAK</string>
     <string name="launch_url" translatable="false">https://limitbreak-ascent.pages.dev/</string>
     <string name="asset_statements" translatable="false">[ { \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": { \"namespace\": \"web\", \"site\": \"https://limitbreak-ascent.pages.dev\" } } ]</string>
+
+    <string name="unlock_title">Unlock LIMITBREAK</string>
+    <string name="unlock_subtitle">Confirm your identity to open your local save.</string>
+    <string name="unlock_action">Unlock</string>
+    <string name="health_rationale_title">LIMITBREAK Health Connect Privacy</string>
+    <string name="health_rationale_body">LIMITBREAK requests optional, read-only access to Health Connect workouts, step counts, walking/running distance, and sleep duration for the past 30 days. You preview every record before importing. Steps, distance, and sleep never award XP or trigger penalties. Imported records stay in your local device save unless you enable encrypted cloud saves or export a backup file. LIMITBREAK never writes to Health Connect or shares health data with third parties.</string>
+    <string name="close_action">Close</string>
+
+    <style name="Theme.Limitbreak" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/obsidian</item>
+        <item name="android:statusBarColor">@color/obsidian</item>
+        <item name="android:navigationBarColor">@color/obsidian</item>
+        <item name="android:colorBackground">@color/obsidian</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+    </style>
 </resources>

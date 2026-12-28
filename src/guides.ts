@@ -372,12 +372,13 @@ export const guides = {
     ? {
         title: 'Use LIMITBREAK on Android',
         icon: Smartphone,
-        where: 'Settings · Android & offline access',
-        words: 'apk install chrome phone android cloud recovery rivals guild',
+        where: 'Settings · Android app & offline access',
+        words:
+          'apk install chrome phone android cloud recovery rivals guild biometrics health connect',
         steps: [
-          'Launch the app online with an up-to-date browser. Your character lives in that browser profile. Reopen online to pick up game updates.',
-          'On Home, choose Cloud saves. Create your own account or recover your existing character. Keep the code private and wait for Saved to cloud.',
-          'In Live Rivals, choose Join and paste the private guild invitation from your friend. Use a different nickname. Open the game online to refresh standings.',
+          'The dedicated Android app bundles the full game for offline play in its own private app storage without depending on Chrome.',
+          'On Home, choose Cloud saves to link or recover your character, or use Profile → Backup & recovery to export and share an encrypted copy off the phone.',
+          'In Settings, you can enable optional device biometric lock, and in Training Hall you can review read-only Health Connect imports.',
         ],
         action: 'Open settings',
         launch: (u) => u.open('settings'),

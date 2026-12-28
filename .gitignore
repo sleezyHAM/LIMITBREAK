@@ -9,6 +9,7 @@ native/android/.gradle/
 native/android/**/build/
 native/android/build/
 native/android/local.properties
+native/android/app/src/main/assets/www/
 *.jks
 *.keystore
 *.p12

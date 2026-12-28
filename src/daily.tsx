@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { triggerHaptic } from './android.ts'
 import { ListChecks, Check, ChevronRight, Plus, Pencil, Repeat2, Circle, Medal } from 'lucide-react'
 import { Bar, Dialog, Intro, type UI } from './ui.tsx'
 import { shift } from './engine.ts'
@@ -63,7 +64,7 @@ export function DailyFive(ui: UI) {
               payout +
               ' XP',
           )
-          if (ui.p.haptics && navigator.vibrate) navigator.vibrate([25, 35, 45])
+          if (ui.p.haptics) triggerHaptic('complete')
         } else if (c.mode === 'undo' && done.size === target)
           ui.notify('Daily Five reopened · −' + todayXP + ' XP')
       }

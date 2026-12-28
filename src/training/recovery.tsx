@@ -2,7 +2,14 @@ import { useState } from 'react'
 import { HeartPulse, ImagePlus, ShieldCheck } from 'lucide-react'
 import { Dialog, type UI } from '../ui.tsx'
 import { unitOf, checkLog, type CheckIn } from './model.ts'
-import { scopes, duplicate, reviewHealth, type HealthBatch, type Scope } from './health.ts'
+import {
+  healthProvider,
+  scopes,
+  duplicate,
+  reviewHealth,
+  type HealthBatch,
+  type Scope,
+} from './health.ts'
 import { dispatch, NumberField } from './tracker.tsx'
 import { day } from '../engine.ts'
 import type { HealthDay } from './model.ts'
@@ -256,6 +263,7 @@ export function Health({ ui, close }: { ui: UI; close: () => void }) {
     [error, warn] = useState('')
   const [skip, exclude] = useState<string[]>([])
   const bridge = window.limitbreakHealth
+  const provider = healthProvider()
   const labels = {
     workouts: 'Workouts',
     steps: 'Steps',
@@ -269,7 +277,11 @@ export function Health({ ui, close }: { ui: UI; close: () => void }) {
     try {
       set(await reviewHealth(bridge, selected, true))
     } catch {
-      warn('Health data could not be read. Check your iOS permissions and device availability.')
+      warn(
+        provider === 'Health Connect'
+          ? 'Health Connect data could not be read. Check your Android permissions and Health Connect availability.'
+          : 'Health data could not be read. Check your iOS permissions and device availability.',
+      )
     } finally {
       working(false)
     }
@@ -278,7 +290,7 @@ export function Health({ ui, close }: { ui: UI; close: () => void }) {
   const accepted = preview?.workouts.filter((x) => !skip.includes(x.uuid)) ?? []
   const saved = t.history.some((w) => w.external) || t.health.length || t.ignored.length
   return (
-    <Dialog title="Apple Health" close={close}>
+    <Dialog title={provider} close={close}>
       <div className="stack">
         <span className="eyebrow">
           <ShieldCheck size={17} />
@@ -290,8 +302,8 @@ export function Health({ ui, close }: { ui: UI; close: () => void }) {
         </p>
         {!bridge ? (
           <div className="note">
-            Apple Health is unavailable in the web app. A native iOS build with HealthKit is
-            required. You can still log training and recovery manually.
+            {provider} is unavailable in the web app. A dedicated native mobile app is required. You
+            can still log training and recovery manually.
           </div>
         ) : !preview ? (
           <>
@@ -399,7 +411,9 @@ export function Health({ ui, close }: { ui: UI; close: () => void }) {
             onClick={async () => {
               if (
                 confirm(
-                  'Remove imported summaries and workouts, reverse their awards, and clear local matches? Manual sessions are kept. Apple Health is unchanged.',
+                  'Remove imported summaries and workouts, reverse their awards, and clear local matches? Manual sessions are kept. ' +
+                    provider +
+                    ' is unchanged.',
                 ) &&
                 (await dispatch(ui, { op: 'forgetHealth' }))
               )

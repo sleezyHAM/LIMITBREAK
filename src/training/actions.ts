@@ -18,6 +18,7 @@ import {
   checkProgram,
   checkLog,
   elapsed,
+  isHealthOrigin,
   slots,
   unitOf,
   template,
@@ -28,7 +29,7 @@ import {
   type Workout,
   type Training,
 } from './model.ts'
-import { duplicate, matches, validateImport, type HealthBatch } from './health.ts'
+import { duplicate, healthProvider, matches, validateImport, type HealthBatch } from './health.ts'
 
 export type WorkoutAction =
   | { op: 'exercise'; value: Exercise }
@@ -114,7 +115,7 @@ function commit(s: Save, w: Workout, now: Date) {
     check(!t.history.some((x) => x.slot === w.slot), 'That scheduled workout is already complete.')
   // A previously approved import may later receive full manual set details.
   const imported =
-    w.origin === 'Manual' && t.history.find((x) => x.origin === 'Apple Health' && matches(w, x))
+    w.origin === 'Manual' && t.history.find((x) => isHealthOrigin(x.origin) && matches(w, x))
   if (imported) {
     w.date = imported.date
     w.external = imported.external
@@ -162,10 +163,11 @@ function importHealth(s: Save, batch: HealthBatch, now: Date) {
     }
     const date = day(new Date(x.ended))
     check(validDay(date))
+    const provider = healthProvider()
     const w: Workout = {
-      // Keep Apple identifiers out of the permanent XP transaction history.
-      id: 'hk-' + crypto.randomUUID(),
-      name: 'Apple Health workout',
+      // Keep external health identifiers out of the permanent XP transaction history.
+      id: (provider === 'Health Connect' ? 'hc-' : 'hk-') + crypto.randomUUID(),
+      name: provider + ' workout',
       goal: 'General fitness',
       unit: unitOf(s.profile),
       blocks: [],
@@ -174,7 +176,7 @@ function importHealth(s: Save, batch: HealthBatch, now: Date) {
       duration: x.seconds,
       external: x.uuid,
       date,
-      origin: 'Apple Health',
+      origin: provider,
       tx: '',
       pausedAt: 0,
       pausedMs: 0,
@@ -343,7 +345,7 @@ export function train(s: Save, cmd: TrainingCommand, now: Date) {
       break
     case 'forgetHealth':
       for (const w of [...t.history])
-        if (w.origin === 'Apple Health') apply(s, { type: 'undo', id: w.tx }, now)
+        if (isHealthOrigin(w.origin)) apply(s, { type: 'undo', id: w.tx }, now)
       for (const w of t.history) delete w.external
       t.ignored = []
       t.health = []

@@ -67,7 +67,7 @@ export function HistoryRows({
                 <strong>{w.name}</strong>
                 <small>
                   {w.date} · {duration(w.duration)}{' '}
-                  {w.origin === 'Manual' ? ' · ' + m.sets + ' sets' : ' · Apple Health'}
+                  {w.origin === 'Manual' ? ' · ' + m.sets + ' sets' : ' · ' + w.origin}
                 </small>
               </span>
               {m.volume > 0 && (
