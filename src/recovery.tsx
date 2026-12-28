@@ -283,12 +283,12 @@ function ExportPanel() {
       {!file ? (
         <button
           className="primary"
-          disabled={busy || (encrypt && (pass.length < 10 || pass !== confirm))}
+          disabled={busy || (!locked && encrypt && (pass.length < 10 || pass !== confirm))}
           onClick={async () => {
             wait(true)
             warn('')
             try {
-              prepared(await prepareBackup(encrypt ? pass : undefined))
+              prepared(await prepareBackup(!locked && encrypt ? pass : undefined))
               password('')
               repeat('')
             } catch {

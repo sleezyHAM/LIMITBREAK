@@ -141,12 +141,11 @@ function Manual(ui: UI) {
                   <button
                     disabled={busy}
                     className="danger"
-                    onClick={() =>
-                      update(
-                        rows.find((r) => r.name === drop)!,
-                        true,
-                      )
-                    }
+                    onClick={() => {
+                      const target = rows.find((r) => !r.self && r.name === drop)
+                      if (target) void update(target, true)
+                      else setDrop('')
+                    }}
                   >
                     Remove
                   </button>

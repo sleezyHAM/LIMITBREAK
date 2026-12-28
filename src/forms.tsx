@@ -14,6 +14,7 @@ import {
 } from './rules.ts'
 import { Importance, LossPreview, TierGuide } from './importance.tsx'
 import { day, deadline, shift, risk, resting, priorMisses, type Profile } from './engine.ts'
+import { validDay } from './missions.ts'
 import { androidPhone, pcModel, iphoneLink } from './device.ts'
 import { Options } from './realm/preferences.tsx'
 import { backup, readExport, protectedSave, protect } from './storage.ts'
@@ -78,9 +79,14 @@ function Difficulty({ p, set, level }: Prefs & { level: number }) {
               disabled={i > 0 && p.mode === 'Casual'}
               value={p[key] || ''}
               placeholder="0"
-              onChange={(e) =>
-                set({ [key]: Math.max(0, Math.min(i ? 10000 : 720, Math.floor(+e.target.value))) })
-              }
+              onChange={(e) => {
+                const n = Number(e.target.value)
+                set({
+                  [key]: Number.isFinite(n)
+                    ? Math.max(0, Math.min(i ? 10000 : 720, Math.floor(n)))
+                    : 0,
+                })
+              }}
             />
           </label>
         ))}
@@ -466,7 +472,7 @@ export function SettingsForm(ui: UI) {
         </div>
         <button
           className="secondary"
-          disabled={!from || !to || from < ui.today || to < from}
+          disabled={!validDay(from) || !validDay(to) || from < ui.today || to < from}
           onClick={() => set({ rests: [...p.rests, { from, to }] })}
         >
           Add rest dates

@@ -20,7 +20,7 @@ export type SheetProps = { ui: UI; close: () => void }
 export function Cover({ book: b }: { book: Book }) {
   if (b.cover) return <img className="folio" src={b.cover} alt="" />
   return (
-    <span aria-hidden className={'folio bound tone' + (b.title.charCodeAt(0) % 4)}>
+    <span aria-hidden className={'folio bound tone' + ((b.title.trim().charCodeAt(0) || 0) % 4)}>
       {isAudio(b) ? <Headphones size={20} /> : <BookOpen size={20} />}
       <b>{b.title.trim().charAt(0).toUpperCase()}</b>
     </span>

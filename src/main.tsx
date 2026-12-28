@@ -633,7 +633,9 @@ function App() {
       const delta = updated.xp - previous.xp
       const level = updated.character.level,
         was = previous.character.level
-      if ((c.type !== 'tick' && c.type !== 'check') || replace) {
+      const keepModal =
+        c.type === 'tick' || c.type === 'check' || (c.type === 'realm' && c.action.op === 'prefs')
+      if (!keepModal || replace) {
         setModal(undefined)
         setRestore(undefined)
       }
@@ -905,7 +907,9 @@ function App() {
             <Companion key={epoch} {...ui} />
           </main>
           <DialogError.Provider value={error}>
-            {modal && <Modal {...modal} key={modal.which} ui={ui} restore={restore} />}
+            {modal && (
+              <Modal {...modal} key={modal.which + ':' + modal.id} ui={ui} restore={restore} />
+            )}
           </DialogError.Provider>
         </LiveRoot>
       </CloudRoot>

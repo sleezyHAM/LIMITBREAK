@@ -136,7 +136,10 @@ function Checklist({ draft, set }: { draft: Draft; set: (patch: Partial<Draft>) 
                       type="number"
                       min={0}
                       value={t.minutes || ''}
-                      onChange={(e) => update({ minutes: +e.target.value })}
+                      onChange={(e) => {
+                        const n = Number(e.target.value)
+                        update({ minutes: Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0 })
+                      }}
                     />
                   </label>
                 </div>
@@ -575,7 +578,10 @@ export function Editor({
             max={2500}
             value={d.xp || ''}
             placeholder="0"
-            onChange={(e) => set({ xp: +e.target.value })}
+            onChange={(e) => {
+              const n = Number(e.target.value)
+              set({ xp: Number.isFinite(n) ? Math.max(0, Math.min(2500, Math.floor(n))) : 0 })
+            }}
           />
         </label>
         <label>
@@ -586,7 +592,10 @@ export function Editor({
             max={500}
             value={d.coins || ''}
             placeholder="0"
-            onChange={(e) => set({ coins: +e.target.value })}
+            onChange={(e) => {
+              const n = Number(e.target.value)
+              set({ coins: Number.isFinite(n) ? Math.max(0, Math.min(500, Math.floor(n))) : 0 })
+            }}
           />
         </label>
       </div>

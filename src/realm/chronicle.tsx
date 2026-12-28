@@ -38,7 +38,11 @@ export function recap(s: Save, from: string, to: string) {
     Quests: complete('Quest'),
     Habits: complete('Habit'),
     Trophies: r.trophies.filter((t) => inRange(t.date)).length,
-    'Coins earned': sum(rows.filter((e) => e.coins > 0).map((e) => e.coins)),
+    'Coins earned': sum(
+      active(s)
+        .filter((e) => inRange(e.day) && e.coins > 0)
+        .map((e) => e.coins),
+    ),
     'Coins spent': -sum(rows.filter((e) => e.kind === 'spend').map((e) => e.coins)),
     Memories: logs.filter((x) => x.kind === 'Memory').length,
     'Wellness logs': logs.filter((x) => isMind(x.kind)).length,

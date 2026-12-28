@@ -74,6 +74,7 @@ function Editor({ ui, draft, finish }: { ui: UI; draft: Draft; finish: (date?: s
   function read(form: HTMLFormElement) {
     const data = new FormData(form)
     const str = (key: string) => String(data.get(key) ?? '').trim()
+    const servings = Number(str('servings'))
     const x: FoodEntry = {
       id: item.id,
       kind,
@@ -81,11 +82,16 @@ function Editor({ ui, draft, finish }: { ui: UI; draft: Draft; finish: (date?: s
       meal: str('meal') as FoodEntry['meal'],
       date: str('date'),
       time: str('time'),
-      servings: Number(str('servings')),
+      servings: Number.isFinite(servings) ? servings : 0,
       portion: str('portion'),
       notes: str('notes'),
     }
-    for (const key of nutrients) if (str(key)) x[key] = Number(str(key))
+    for (const key of nutrients) {
+      const raw = str(key)
+      if (!raw) continue
+      const n = Number(raw)
+      if (Number.isFinite(n)) x[key] = n
+    }
     return x
   }
   async function save(value?: FoodEntry) {

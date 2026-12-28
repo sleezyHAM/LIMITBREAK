@@ -196,7 +196,9 @@ export function totals(entries: Entry[], verify = false) {
     const reached = progress(xp, 'character', legacyThrough ?? Infinity, priorPace).level
     return { standard: 0, oldThrough: reached > 1 ? reached : 0 }
   }
+  const byId = new Map<string, Entry>()
   for (const e of entries) {
+    byId.set(e.id, e)
     if (e.curve === 5) characterPace ??= upgrade()
     if (verify && characterPace && e.item !== 'coins' && e.curve !== 5)
       throw Error('Out-of-order XP versions')
@@ -204,7 +206,7 @@ export function totals(entries: Entry[], verify = false) {
     if ((e.curve ?? 0) >= 4) beforePace ??= snapshot()
     if (e.curve !== undefined && legacyThrough === undefined)
       legacyThrough = progress(xp, 'character', Infinity, priorPace).level
-    const original = e.kind === 'undo' && e.ref ? entries[Number(e.ref.slice(3)) - 1] : e
+    const original = e.kind === 'undo' && e.ref ? byId.get(e.ref) : e
     if (verify && e.kind === 'nutrition') {
       const balances = { attrs, skills, subjects, previous: previous!, beforePace }
       const { physicalCost, skillCost } = nutritionTracks(balances, -e.xp)
@@ -801,13 +803,24 @@ export function apply(s: Save, c: Command, now = new Date()) {
     p = s.profile
   const validDue = (due: string) => due >= date && shift(due, 0) === due
   if (c.type === 'profile') {
-    if (!c.profile.name.trim() || !c.profile.enabled.length)
+    const next = c.profile
+    const natural = (v: number) => Number.isSafeInteger(v) && v >= 0 && v <= 1000000
+    const validDate = (v: string) =>
+      typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && shift(v, 0) === v
+    if (!next.name.trim() || next.name.length > 32 || !next.enabled.length)
       throw Error('Choose a name and at least one attribute.')
-    if (c.profile.mode === 'Casual' && s.realm.board?.required) {
+    if (
+      !natural(next.grace) ||
+      !natural(next.dayCap) ||
+      !natural(next.weekCap) ||
+      !next.rests.every((r) => validDate(r.from) && validDate(r.to) && r.from <= r.to)
+    )
+      throw Error('Check your game rules and rest dates.')
+    if (next.mode === 'Casual' && s.realm.board?.required) {
       delete s.realm.board.required
       s.realm.revision++
     }
-    s.profile = c.profile
+    s.profile = next
   }
   if (c.type === 'commit') {
     if (c.item.startsWith('hygiene-')) throw Error('Set daily commitments in Hygiene.')

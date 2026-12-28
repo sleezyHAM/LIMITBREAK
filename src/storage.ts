@@ -42,27 +42,32 @@ interface GameDB extends DBSchema {
   ledger: { key: string; value: Entry }
   commitments: { key: string; value: Commitment }
 }
-const connection = openDB<GameDB>('limitbreak', 5, {
-  upgrade(db, old) {
-    if (old < 5) {
-      db.createObjectStore('realm')
-      db.createObjectStore('vault')
-    }
-    if (old < 4) db.createObjectStore('learning')
-    if (old < 3) {
-      db.createObjectStore('training')
-      db.createObjectStore('workouts', { keyPath: 'id' })
-    }
-    if (old < 2) db.createObjectStore('plans', { keyPath: 'id' })
-    if (old < 1) {
-      db.createObjectStore('player')
-      db.createObjectStore('commitments', { keyPath: 'id' })
-      db.createObjectStore('ledger', { keyPath: 'id' })
-    }
-  },
-})
+const connection =
+  typeof indexedDB === 'undefined'
+    ? (undefined as unknown as ReturnType<typeof openDB<GameDB>>)
+    : openDB<GameDB>('limitbreak', 5, {
+        upgrade(db, old) {
+          if (old < 5) {
+            db.createObjectStore('realm')
+            db.createObjectStore('vault')
+          }
+          if (old < 4) db.createObjectStore('learning')
+          if (old < 3) {
+            db.createObjectStore('training')
+            db.createObjectStore('workouts', { keyPath: 'id' })
+          }
+          if (old < 2) db.createObjectStore('plans', { keyPath: 'id' })
+          if (old < 1) {
+            db.createObjectStore('player')
+            db.createObjectStore('commitments', { keyPath: 'id' })
+            db.createObjectStore('ledger', { keyPath: 'id' })
+          }
+        },
+      })
 export const channel =
-  typeof BroadcastChannel === 'function' ? new BroadcastChannel('limitbreak') : null
+  typeof window !== 'undefined' && typeof BroadcastChannel === 'function'
+    ? new BroadcastChannel('limitbreak')
+    : null
 let secret: Secret | undefined
 export const protectedSave = () => !!secret
 const stores = [

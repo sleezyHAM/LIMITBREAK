@@ -94,6 +94,7 @@ export function plannerMiddleware(infer = generate, available = () => existsSync
     const quiz = life || req.url === '/api/study-quiz'
     if (!quiz && req.url !== '/api/quest-builder') return next()
     const send = (status, obj) => {
+      if (res.writableEnded || res.destroyed) return
       res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       res.end(JSON.stringify(obj))
     }
@@ -119,12 +120,16 @@ export function plannerMiddleware(infer = generate, available = () => existsSync
           ? 'A draft is already in progress.'
           : 'Hourly draft limit reached. Try again later.',
       })
-    let text = ''
+    const chunks = []
+    let bytes = 0
     try {
       for await (const part of req) {
-        text += part
-        if (text.length > 10000) return send(413, { error: 'Request too large.' })
+        const chunk = Buffer.isBuffer(part) ? part : Buffer.from(part)
+        bytes += chunk.length
+        if (bytes > 10000) return send(413, { error: 'Request too large.' })
+        chunks.push(chunk)
       }
+      const text = Buffer.concat(chunks).toString('utf8')
       const { goal, answers, revision, previous, consent, passage, mode } = JSON.parse(text)
       if (life && !['family', 'reflect', 'review', 'fitness'].includes(mode))
         return send(400, { error: 'Select an assistant.' })

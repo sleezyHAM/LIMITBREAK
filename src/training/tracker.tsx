@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Check,
   ChevronDown,
@@ -507,7 +507,7 @@ export function TemplateEditor({
     </div>
   )
 }
-function Clocks({ s, save }: { s: Session; save: (s: Session) => void }) {
+function Clocks({ s, save }: { s: Session; save: (mutate: (prev: Session) => Session) => void }) {
   const [now, tick] = useState(Date.now())
   useEffect(() => {
     const timer = setInterval(() => tick(Date.now()), 300)
@@ -523,7 +523,7 @@ function Clocks({ s, save }: { s: Session; save: (s: Session) => void }) {
       <button
         className="icon"
         aria-label={s.pausedAt ? 'Resume timer' : 'Pause timer'}
-        onClick={() => save(pause(s, Date.now()))}
+        onClick={() => save((cur) => pause(cur, Date.now()))}
       >
         {s.pausedAt ? <Play /> : <Pause />}
       </button>
@@ -533,14 +533,14 @@ function Clocks({ s, save }: { s: Session; save: (s: Session) => void }) {
         <b>{duration(left)}</b>
       </div>
       {left ? (
-        <button className="textbtn" onClick={() => save({ ...s, restEnd: 0 })}>
+        <button className="textbtn" onClick={() => save((cur) => ({ ...cur, restEnd: 0 }))}>
           Skip rest
         </button>
       ) : (
         <button
           className="icon"
           aria-label="Start 60 second rest"
-          onClick={() => save({ ...s, restEnd: (s.pausedAt || Date.now()) + 60000 })}
+          onClick={() => save((cur) => ({ ...cur, restEnd: (cur.pausedAt || Date.now()) + 60000 }))}
         >
           <Timer />
         </button>
@@ -560,15 +560,19 @@ export function Tracker({
   close: (id?: string) => void
 }) {
   const [s, set] = useState(initial),
+    latest = useRef(initial),
     [error, warn] = useState(''),
     [requests, count] = useState(0),
     [confirming, confirmAction] = useState(''),
     [failed, fail] = useState(false)
   const summary = stats(s, s.unit)
-  async function save(next: Session) {
+  async function save(mutate: (prev: Session) => Session) {
     try {
-      const v = { ...next, version: editing ? s.version : s.version + 1 }
+      const prev = latest.current
+      const next = mutate(prev)
+      const v = { ...next, version: editing ? prev.version : prev.version + 1 }
       checkSession(ui.save.training, v)
+      latest.current = v
       set(v)
       warn('')
       if (!editing) {
@@ -582,20 +586,21 @@ export function Tracker({
     }
   }
   const finish = async (discard = false) => {
+    const cur = latest.current
     const ok = await dispatch(
       ui,
       editing
-        ? { op: 'correct', value: s as Workout }
-        : { op: discard ? 'discard' : 'finish', id: s.id, version: s.version },
+        ? { op: 'correct', value: cur as Workout }
+        : { op: discard ? 'discard' : 'finish', id: cur.id, version: cur.version },
     )
-    if (ok) close(discard ? undefined : s.id)
+    if (ok) close(discard ? undefined : cur.id)
     else {
       confirmAction('')
       warn('Could not save. Reopen Training to check the latest session.')
     }
   }
   const templateCopy = async () => {
-    const d = asUnit(s, s.unit)
+    const d = asUnit(latest.current, latest.current.unit)
     d.id = crypto.randomUUID()
     if (await dispatch(ui, { op: 'template', value: d })) ui.notify('Template saved')
   }
@@ -619,7 +624,10 @@ export function Tracker({
           <input
             maxLength={100}
             value={s.name}
-            onChange={(e) => save({ ...s, name: e.target.value })}
+            onChange={(e) => {
+              const name = e.target.value
+              void save((cur) => ({ ...cur, name }))
+            }}
           />
         </label>
         <div className="between">
@@ -646,12 +654,16 @@ export function Tracker({
         mode={editing ? 'edit' : 'session'}
         value={s}
         update={(blocks, rest) =>
-          save({
-            ...s,
+          void save((cur) => ({
+            ...cur,
             blocks,
             restEnd:
-              rest === undefined ? s.restEnd : rest ? (s.pausedAt || Date.now()) + rest * 1000 : 0,
-          })
+              rest === undefined
+                ? cur.restEnd
+                : rest
+                  ? (cur.pausedAt || Date.now()) + rest * 1000
+                  : 0,
+          }))
         }
       />
       <label>
@@ -659,7 +671,10 @@ export function Tracker({
         <textarea
           value={s.notes}
           maxLength={4000}
-          onChange={(e) => save({ ...s, notes: e.target.value })}
+          onChange={(e) => {
+            const notes = e.target.value
+            void save((cur) => ({ ...cur, notes }))
+          }}
         />
       </label>
       {error && (

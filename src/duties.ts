@@ -27,12 +27,13 @@ const validTitle = (s: string) => typeof s === 'string' && s.length <= 90 && s =
 const validId = (s: string) => typeof s === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(s)
 export function boardStats(board: Board = emptyBoard(), today: string) {
   const days = new Map<string, Completion[]>()
-  const completed = new Set<string>()
+  const latestDone = new Map<string, string>()
   for (const x of board.checks) {
     const list = days.get(x.date) ?? []
     list.push(x)
     days.set(x.date, list)
-    completed.add(x.id)
+    const prev = latestDone.get(x.id)
+    if (!prev || x.date > prev) latestDone.set(x.id, x.date)
   }
   // Older saves predate the rate change. Preserve only days that already earned credit.
   const legacy = board.legacyDays && new Set(board.legacyDays)
@@ -53,9 +54,12 @@ export function boardStats(board: Board = emptyBoard(), today: string) {
   const gross = xp
   xp = Math.max(0, xp - lost)
   const done = new Set(days.get(today)?.map((x) => x.id))
-  const tasks = board.tasks.filter(
-    (x) => x.start <= today && (x.daily || !completed.has(x.id) || done.has(x.id)),
-  )
+  const tasks = board.tasks.filter((x) => {
+    if (x.start > today) return false
+    if (x.daily || done.has(x.id)) return true
+    const last = latestDone.get(x.id)
+    return !last || last < x.start
+  })
   return {
     tasks,
     days,

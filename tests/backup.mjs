@@ -17,8 +17,13 @@ try {
     let p = await b.newPage(opts)
     const errors = []
     const watch = () => {
-      p.on('response',r=>{if(r.status()>=400 || r.url().includes('/assets/index-'))console.log(r.status(),r.url().split('/').at(-1),r.headers()['content-type'])})
-      p.on('requestfailed',r=>console.log('request problem',r.url().split('/').at(-1),r.failure()?.errorText))
+      p.on('response', (r) => {
+        if (r.status() >= 400 || r.url().includes('/assets/index-'))
+          console.log(r.status(), r.url().split('/').at(-1), r.headers()['content-type'])
+      })
+      p.on('requestfailed', (r) =>
+        console.log('request problem', r.url().split('/').at(-1), r.failure()?.errorText),
+      )
       p.on('pageerror', (e) => errors.push(e.message))
       p.setDefaultTimeout(9000)
     }
@@ -174,6 +179,16 @@ try {
       await field('Save passphrase').fill(pass)
       await tap('Unlock save')
       await xp(40)
+      if (engine === chromium) {
+        await open()
+        const lockedCopy = await file()
+        assert(!lockedCopy.toString().includes('Steadfast'))
+        await choose(lockedCopy)
+        await field('Backup passphrase').fill(pass)
+        await tap('Check encrypted file')
+        await text('Verified against your current save')
+        await tap('Close')
+      }
       let stored = await inspect()
       assert(!JSON.stringify(stored).includes('Steadfast'))
       assert(
