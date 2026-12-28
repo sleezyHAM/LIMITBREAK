@@ -2,7 +2,14 @@ import { useState } from 'react'
 import { HeartPulse, ImagePlus, ShieldCheck } from 'lucide-react'
 import { Dialog, type UI } from '../ui.tsx'
 import { unitOf, checkLog, type CheckIn } from './model.ts'
-import { scopes, duplicate, reviewHealth, type HealthBatch, type Scope } from './health.ts'
+import {
+  healthProvider,
+  scopes,
+  duplicate,
+  reviewHealth,
+  type HealthBatch,
+  type Scope,
+} from './health.ts'
 import { dispatch, NumberField } from './tracker.tsx'
 import { day } from '../engine.ts'
 import type { HealthDay } from './model.ts'
@@ -23,7 +30,11 @@ async function localPhoto(file: File) {
   canvas.height = Math.max(1, Math.round(scale * img.height))
   canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
   img.close()
-  return canvas.toDataURL('image/jpeg', 0.8)
+  for (const quality of [0.8, 0.65, 0.5]) {
+    const out = canvas.toDataURL('image/jpeg', quality)
+    if (out.length < 1_500_000) return out
+  }
+  return canvas.toDataURL('image/jpeg', 0.4)
 }
 export function Recovery(ui: UI) {
   const t = ui.save.training
@@ -62,8 +73,12 @@ export function Recovery(ui: UI) {
   }
   async function save() {
     try {
-      checkLog(log)
-      if (await dispatch(ui, { op: 'checkin', value: log })) warn('')
+      const clamped = log.date > ui.today ? { ...log, date: ui.today } : log
+      checkLog(clamped)
+      if (await dispatch(ui, { op: 'checkin', value: clamped })) {
+        if (clamped !== log) set(clamped)
+        warn('')
+      }
     } catch (e) {
       warn((e as Error).message)
     }
@@ -256,6 +271,7 @@ export function Health({ ui, close }: { ui: UI; close: () => void }) {
     [error, warn] = useState('')
   const [skip, exclude] = useState<string[]>([])
   const bridge = window.limitbreakHealth
+  const provider = healthProvider()
   const labels = {
     workouts: 'Workouts',
     steps: 'Steps',
@@ -269,7 +285,11 @@ export function Health({ ui, close }: { ui: UI; close: () => void }) {
     try {
       set(await reviewHealth(bridge, selected, true))
     } catch {
-      warn('Health data could not be read. Check your iOS permissions and device availability.')
+      warn(
+        provider === 'Health Connect'
+          ? 'Health Connect data could not be read. Check your Android permissions and Health Connect availability.'
+          : 'Health data could not be read. Check your iOS permissions and device availability.',
+      )
     } finally {
       working(false)
     }
@@ -278,7 +298,7 @@ export function Health({ ui, close }: { ui: UI; close: () => void }) {
   const accepted = preview?.workouts.filter((x) => !skip.includes(x.uuid)) ?? []
   const saved = t.history.some((w) => w.external) || t.health.length || t.ignored.length
   return (
-    <Dialog title="Apple Health" close={close}>
+    <Dialog title={provider} close={close}>
       <div className="stack">
         <span className="eyebrow">
           <ShieldCheck size={17} />
@@ -290,8 +310,8 @@ export function Health({ ui, close }: { ui: UI; close: () => void }) {
         </p>
         {!bridge ? (
           <div className="note">
-            Apple Health is unavailable in the web app. A native iOS build with HealthKit is
-            required. You can still log training and recovery manually.
+            {provider} is unavailable in the web app. A dedicated native mobile app is required. You
+            can still log training and recovery manually.
           </div>
         ) : !preview ? (
           <>
@@ -399,7 +419,9 @@ export function Health({ ui, close }: { ui: UI; close: () => void }) {
             onClick={async () => {
               if (
                 confirm(
-                  'Remove imported summaries and workouts, reverse their awards, and clear local matches? Manual sessions are kept. Apple Health is unchanged.',
+                  'Remove imported summaries and workouts, reverse their awards, and clear local matches? Manual sessions are kept. ' +
+                    provider +
+                    ' is unchanged.',
                 ) &&
                 (await dispatch(ui, { op: 'forgetHealth' }))
               )

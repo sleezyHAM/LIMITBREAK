@@ -1,7 +1,9 @@
+import { androidShareText, isAndroidHost } from './android.ts'
 import { Arena, LiveLink } from './live-ui.tsx'
 import { useState } from 'react'
-import { ChevronRight, Trophy, Copy, Share2, Trash2, Swords, ArrowLeft } from 'lucide-react'
+import { ChevronRight, Trophy, Copy, Share2, Trash2, Swords, ArrowLeft, Flame } from 'lucide-react'
 import { week, shift } from './engine.ts'
+import { weeklyBoss } from './boss.ts'
 import { rankWeek, samePlayer, scoreCode, parseScore, type Rival } from './rivals.ts'
 import { iphoneLink } from './device.ts'
 import { Intro, type UI } from './ui.tsx'
@@ -77,6 +79,14 @@ function Manual(ui: UI) {
       '\n' +
       iphoneLink +
       '/'
+    if (isAndroidHost()) {
+      try {
+        await androidShareText('LIMITBREAK · Weekly rivals', invitation)
+        return
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return
+      }
+    }
     if (navigator.share) {
       try {
         await navigator.share({ title: 'LIMITBREAK · Weekly rivals', text: invitation })
@@ -88,6 +98,10 @@ function Manual(ui: UI) {
     await copy(invitation, 'Challenge copied')
   }
   const match = rows.length > 1
+  const boss = weeklyBoss(
+    start,
+    rows.map((r) => ({ id: r.self ? 'self' : r.name, name: r.name, score: r.score })),
+  )
   return (
     <>
       <button className="textbtn" onClick={() => ui.go('Home')}>
@@ -163,6 +177,32 @@ function Manual(ui: UI) {
             <small>
               Your XP updates as you play. Friends’ scores are self-reported snapshots. Exchange new
               codes to refresh them.
+            </small>
+          </section>
+          <section className="panel stack boss-card">
+            <div className="between">
+              <span className="eyebrow">
+                <Flame size={15} /> Co-op Weekly Boss · Tier {boss.tier}
+              </span>
+              {boss.defeatedCount > 0 && (
+                <strong className="gold">{boss.defeatedCount} defeated</strong>
+              )}
+            </div>
+            <h2>{boss.name}</h2>
+            <small>{boss.title}</small>
+            <div className="boss-hp">
+              <div className="between">
+                <strong>
+                  {boss.remainingHp.toLocaleString()} / {boss.tierHp.toLocaleString()} HP
+                </strong>
+                <small>{boss.totalDamage.toLocaleString()} party DMG</small>
+              </div>
+              <div className="boss-bar">
+                <span style={{ width: `${Math.max(0, (1 - boss.progress) * 100)}%` }} />
+              </div>
+            </div>
+            <small>
+              Combined weekly XP from everyone on your board damages the shared boss together.
             </small>
           </section>
           <section className="panel stack">

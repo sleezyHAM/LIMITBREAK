@@ -1,3 +1,10 @@
+import {
+  androidUpdateWidget,
+  isAndroidHost,
+  setAndroidBackHandler,
+  triggerHaptic,
+} from './android.ts'
+import { boardStats, target as dailyFiveTarget } from './duties.ts'
 import { CloudRoot, CloudDialog } from './cloud-ui.tsx'
 import { BackupCenter, RecoveryList, Preview, FilePanel } from './recovery.tsx'
 import { requestRetention } from './storage.ts'
@@ -27,7 +34,9 @@ import {
 } from './rules.ts'
 import {
   active,
+  day,
   fresh,
+  streak,
   track,
   totals,
   nutritionSkill,
@@ -673,15 +682,20 @@ function App() {
             delta +
             ' XP'
         notify(text)
-        if (next.profile.haptics && navigator.vibrate)
-          navigator.vibrate(level > was ? [35, 40, 55] : 20)
+        if (next.profile.haptics) triggerHaptic(level > was ? 'levelUp' : 'light')
       } else if (c.type === 'realm') {
         notify(
           c.action.op === 'equip'
             ? 'Inventory updated'
-            : c.action.op === 'remove' || c.action.op === 'removeFood'
+            : c.action.op === 'remove' ||
+                c.action.op === 'removeFood' ||
+                c.action.op === 'removeSavedFood'
               ? 'Entry removed'
-              : 'Saved locally',
+              : c.action.op === 'water'
+                ? 'Hydration updated'
+                : c.action.op === 'nutritionTargets'
+                  ? 'Daily targets updated'
+                  : 'Saved locally',
         )
       } else if (c.type === 'publish') notify(c.revision ? 'Changes saved' : 'Quest accepted')
       else if (c.type === 'learning') {
@@ -710,6 +724,7 @@ function App() {
           notify(
             {
               exercise: 'Exercise saved',
+              exerciseNote: 'Exercise cue saved',
               preferences: 'Training preferences saved',
               template: 'Template saved',
               program: 'Program saved',
@@ -722,6 +737,7 @@ function App() {
               checkin: 'Check-in saved',
               clearLog: 'Check-in removed',
               import: 'Health data updated',
+              importExternal: 'Workouts imported',
               forgetHealth: 'Imported data removed',
             }[c.action.op],
           )
@@ -748,6 +764,17 @@ function App() {
       }
       current.current = next
       update(next)
+      if (isAndroidHost() && next.profile.created) {
+        const d5 = boardStats(next.realm.board, day(new Date()))
+        void androidUpdateWidget({
+          name: next.profile.name,
+          level: totals(next.ledger).character.level,
+          streak: streak(next, 'workout'),
+          dailyFiveDone: d5.done.size,
+          dailyFiveTotal: dailyFiveTarget,
+          activeWorkout: next.training.live?.name ?? '',
+        })
+      }
       return true
     } catch (e) {
       if (e instanceof Error && e.message === 'Locked save') {
@@ -760,6 +787,31 @@ function App() {
       return false
     }
   }
+  const modalRef = useRef<ModalState | undefined>(undefined)
+  const pageRef = useRef<Page>('Home')
+  modalRef.current = modal
+  pageRef.current = page
+  useEffect(() => {
+    setAndroidBackHandler(() => {
+      if (modalRef.current) {
+        close()
+        return true
+      }
+      const openDialog = Array.from(
+        document.querySelectorAll<HTMLDialogElement>('dialog[open]'),
+      ).at(-1)
+      if (openDialog) {
+        openDialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+        return true
+      }
+      if (pageRef.current !== 'Home') {
+        go('Home')
+        return true
+      }
+      return false
+    })
+    return () => setAndroidBackHandler(undefined)
+  }, [])
   useEffect(() => {
     const refresh = () => {
       void run({ type: 'tick' })
@@ -937,5 +989,5 @@ function App() {
 }
 installHealthBridge()
 createRoot(document.getElementById('root')!).render(<App />)
-if (import.meta.env.PROD && 'serviceWorker' in navigator)
+if (import.meta.env.PROD && !isAndroidHost() && 'serviceWorker' in navigator)
   navigator.serviceWorker.register('/sw.js').catch(console.error)

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Flag, Plus, Settings2 } from 'lucide-react'
+import { androidHealthRequestWrite, isAndroidHost } from '../android.ts'
 import { resting, shift, week } from '../engine.ts'
 import { Bar, Dialog, type UI } from '../ui.tsx'
 import { Select } from '../editor.tsx'
@@ -11,7 +12,10 @@ const order = [1, 2, 3, 4, 5, 6, 0]
 export type Start = (base: Template, slot?: string) => void
 export function Preferences({ ui, close }: { ui: UI; close: () => void }) {
   const [gear, set] = useState(ui.save.training.gear),
-    [tips, suggest] = useState(ui.save.training.suggestions)
+    [tips, suggest] = useState(ui.save.training.suggestions),
+    [keepAwake, setKeepAwake] = useState(ui.save.training.keepAwake !== false),
+    [healthWrite, setHealthWrite] = useState(!!ui.save.training.healthWrite),
+    [note, setNote] = useState('')
   return (
     <Dialog title="Training preferences" close={close}>
       <div className="stack">
@@ -29,16 +33,54 @@ export function Preferences({ ui, close }: { ui: UI; close: () => void }) {
         </div>
         <label className="toggle">
           <input type="checkbox" checked={tips} onChange={(e) => suggest(e.target.checked)} />
-          Suggest previous performance as an optional target
+          Suggest progressive targets from your previous session
         </label>
         <p>
-          Targets come from your last session. LIMITBREAK doesn’t prescribe a load, treat injuries
-          or change your plan automatically.
+          Optional double-progression targets come from your last logged sets. LIMITBREAK never
+          changes your plan automatically.
         </p>
+        <label className="toggle">
+          <input
+            type="checkbox"
+            checked={keepAwake}
+            onChange={(e) => setKeepAwake(e.target.checked)}
+          />
+          Keep screen awake during active workouts
+        </label>
+        {isAndroidHost() && (
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={healthWrite}
+              onChange={async (e) => {
+                const want = e.target.checked
+                setNote('')
+                if (!want) {
+                  setHealthWrite(false)
+                  return
+                }
+                const ok = await androidHealthRequestWrite().catch(() => false)
+                if (ok) setHealthWrite(true)
+                else setNote('Health Connect write permission was not granted.')
+              }}
+            />
+            Also save finished manual workouts to Health Connect (opt-in)
+          </label>
+        )}
+        {note && <small role="alert">{note}</small>}
         <button
           className="primary"
           onClick={async () => {
-            if (await dispatch(ui, { op: 'preferences', gear, suggestions: tips })) close()
+            if (
+              await dispatch(ui, {
+                op: 'preferences',
+                gear,
+                suggestions: tips,
+                keepAwake,
+                healthWrite: isAndroidHost() ? healthWrite : ui.save.training.healthWrite,
+              })
+            )
+              close()
           }}
         >
           Save preferences
@@ -187,8 +229,8 @@ function ProgramBuilder({ ui, initial, close }: { ui: UI; initial?: Program; clo
         </label>
         {major && (
           <p className="note">
-            Each saved program session checks one objective. Claim a separate 500 base XP bonus in Quests
-            when you finish. No deadline or penalties.
+            Each saved program session checks one objective. Claim a separate 500 base XP bonus in
+            Quests when you finish. No deadline or penalties.
           </p>
         )}
         <small>

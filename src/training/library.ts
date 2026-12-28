@@ -23,8 +23,19 @@ export const equipment = [
   'Other',
 ] as const
 export type Equipment = (typeof equipment)[number]
-export const methods = ['Weight & reps', 'Reps', 'Duration'] as const
+export const methods = [
+  'Weight & reps',
+  'Reps',
+  'Duration',
+  'Distance + time',
+  'Weighted bodyweight',
+  'Assisted bodyweight',
+] as const
 export type Method = (typeof methods)[number]
+export const hasWeight = (m: Method) =>
+  m === 'Weight & reps' || m === 'Weighted bodyweight' || m === 'Assisted bodyweight'
+export const isTimedMethod = (m: Method) => m === 'Duration' || m === 'Distance + time'
+export const isDistanceMethod = (m: Method) => m === 'Distance + time'
 export type Exercise = {
   id: string
   name: string
@@ -227,8 +238,19 @@ add('Rehabilitation', 'Other', time, {
     'Record a rehabilitation activity already assigned by your clinician. No treatment guidance is provided.',
 })
 export const library = list
-export type SetLine = { weight: number; reps: number; seconds: number; rest: number; done: boolean }
-export type Block = { exercise: string; sets: SetLine[] }
+export const setKinds = ['working', 'warmup', 'drop', 'failure'] as const
+export type SetKind = (typeof setKinds)[number]
+export type SetLine = {
+  weight: number
+  reps: number
+  seconds: number
+  rest: number
+  done: boolean
+  distance?: number
+  kind?: SetKind
+  rpe?: number
+}
+export type Block = { exercise: string; sets: SetLine[]; superset?: string }
 export type Template = {
   id: string
   name: string
@@ -245,7 +267,15 @@ export const goals = [
   'Custom',
 ] as const
 export function newLine(method: Method): SetLine {
-  return { weight: 0, reps: 0, seconds: 0, rest: method === time ? 0 : 60, done: false }
+  const line: SetLine = {
+    weight: 0,
+    reps: 0,
+    seconds: 0,
+    rest: isTimedMethod(method) ? 0 : 60,
+    done: false,
+  }
+  if (isDistanceMethod(method)) line.distance = 0
+  return line
 }
 function starter(id: string, name: string, goal: string, ids: string[]): Template {
   return {

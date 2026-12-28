@@ -1,3 +1,4 @@
+import { androidSaveFile, isAndroidHost } from './android.ts'
 import { retain, emptyRecovery, type Point, type Recovery } from './checkpoints.ts'
 import { openDB, type DBSchema, type IDBPObjectStore } from 'idb'
 import {
@@ -42,27 +43,32 @@ interface GameDB extends DBSchema {
   ledger: { key: string; value: Entry }
   commitments: { key: string; value: Commitment }
 }
-const connection = openDB<GameDB>('limitbreak', 5, {
-  upgrade(db, old) {
-    if (old < 5) {
-      db.createObjectStore('realm')
-      db.createObjectStore('vault')
-    }
-    if (old < 4) db.createObjectStore('learning')
-    if (old < 3) {
-      db.createObjectStore('training')
-      db.createObjectStore('workouts', { keyPath: 'id' })
-    }
-    if (old < 2) db.createObjectStore('plans', { keyPath: 'id' })
-    if (old < 1) {
-      db.createObjectStore('player')
-      db.createObjectStore('commitments', { keyPath: 'id' })
-      db.createObjectStore('ledger', { keyPath: 'id' })
-    }
-  },
-})
+const connection =
+  typeof indexedDB === 'undefined'
+    ? (undefined as unknown as ReturnType<typeof openDB<GameDB>>)
+    : openDB<GameDB>('limitbreak', 5, {
+        upgrade(db, old) {
+          if (old < 5) {
+            db.createObjectStore('realm')
+            db.createObjectStore('vault')
+          }
+          if (old < 4) db.createObjectStore('learning')
+          if (old < 3) {
+            db.createObjectStore('training')
+            db.createObjectStore('workouts', { keyPath: 'id' })
+          }
+          if (old < 2) db.createObjectStore('plans', { keyPath: 'id' })
+          if (old < 1) {
+            db.createObjectStore('player')
+            db.createObjectStore('commitments', { keyPath: 'id' })
+            db.createObjectStore('ledger', { keyPath: 'id' })
+          }
+        },
+      })
 export const channel =
-  typeof BroadcastChannel === 'function' ? new BroadcastChannel('limitbreak') : null
+  typeof window !== 'undefined' && typeof BroadcastChannel === 'function'
+    ? new BroadcastChannel('limitbreak')
+    : null
 let secret: Secret | undefined
 export const protectedSave = () => !!secret
 const stores = [
@@ -482,6 +488,10 @@ export async function prepareBackup(pass?: string) {
   return new File([text], filename, { type: 'application/json' })
 }
 export function downloadFile(file: File) {
+  if (isAndroidHost()) {
+    void saveBackupFile(file).catch(() => {})
+    return
+  }
   const url = URL.createObjectURL(file)
   const a = document.createElement('a')
   a.href = url
@@ -491,8 +501,15 @@ export function downloadFile(file: File) {
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
+export async function saveBackupFile(file: File) {
+  if (isAndroidHost()) {
+    await androidSaveFile(file.name, await file.text(), file.type || 'application/json')
+    return
+  }
+  downloadFile(file)
+}
 export async function backup() {
-  downloadFile(await prepareBackup())
+  await saveBackupFile(await prepareBackup())
 }
 export async function inspectFile(text: string, pass?: string) {
   const box = JSON.parse(text)
@@ -798,10 +815,14 @@ export function parseBackup(text: string): Save {
   delete save.realm.live
   checkRealm(save)
   checkLearning(save.learning, awards)
-  const sessionTx = new Set(save.training.history.map((w) => w.tx))
+  const sessionTx = new Set(save.training.history.filter((w) => w.tx).map((w) => w.tx))
   for (const tx of awards.values())
     if (tx.source.startsWith('session/')) check(sessionTx.has(tx.id))
   for (const w of save.training.history) {
+    if (w.origin === 'Imported') {
+      check(!w.tx)
+      continue
+    }
     const tx = awards.get(w.tx)
     check(
       tx &&
@@ -809,7 +830,8 @@ export function parseBackup(text: string): Save {
         tx.day === w.date &&
         (tx.source === w.date + '/workout' ||
           tx.source === 'session/' + w.id ||
-          tx.source.startsWith('session/hk-')),
+          tx.source.startsWith('session/hk-') ||
+          tx.source.startsWith('session/hc-')),
     )
   }
   for (const prog of save.training.programs)

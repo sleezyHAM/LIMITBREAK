@@ -18,6 +18,7 @@ import { resting, week } from '../engine.ts'
 import { Heading, Stat, type UI } from '../ui.tsx'
 import { starters, type Template } from './library.ts'
 import { track } from '../engine.ts'
+import { healthProvider } from './health.ts'
 import { movement, asUnit, begin, dueToday, stats, template, unitOf } from './model.ts'
 import { Health, Recovery } from './recovery.tsx'
 import { Planner, Preferences, type Start } from './planner.tsx'
@@ -243,7 +244,7 @@ export function Training(ui: UI) {
             </button>
             <button onClick={() => modal('health')}>
               <HeartPulse />
-              Apple Health
+              {healthProvider()}
             </button>
           </div>
           <div className="split training-split">

@@ -2,8 +2,12 @@ import { shift, type Profile } from '../engine.ts'
 import {
   equipment,
   groups,
+  hasWeight,
+  isDistanceMethod,
+  isTimedMethod,
   library,
   methods,
+  setKinds,
   starters,
   type Block,
   type Exercise,
@@ -39,9 +43,11 @@ export type Workout = Session & {
   ended: number
   duration: number
   tx: string
-  origin: 'Manual' | 'Apple Health'
+  origin: 'Manual' | 'Apple Health' | 'Health Connect' | 'Imported'
   external?: string
 }
+export const isHealthOrigin = (origin: Workout['origin']) =>
+  origin === 'Apple Health' || origin === 'Health Connect'
 export type CheckIn = {
   date: string
   unit: Unit
@@ -71,6 +77,9 @@ export type Training = {
   health: HealthDay[]
   ignored: string[]
   revision: number
+  exerciseNotes?: Record<string, string>
+  keepAwake?: boolean
+  healthWrite?: boolean
 }
 export function newTraining(): Training {
   return {
@@ -90,6 +99,14 @@ export const unitOf = (p: Profile): Unit => (p.units === 'Metric' ? 'kg' : 'lb')
 export const round = (n: number) => Math.round(n * 100) / 100
 export const convert = (n: number, from: Unit, to: Unit) =>
   from === to ? n : to === 'lb' ? n / 0.45359237 : n * 0.45359237
+export const convertDistance = (n: number, from: Unit, to: Unit) =>
+  from === to ? n : to === 'lb' ? n / 1.609344 : n * 1.609344
+export const estimate1RM = (weight: number, reps: number) =>
+  weight <= 0 || reps <= 0
+    ? 0
+    : reps === 1
+      ? round(weight)
+      : round(weight * (1 + Math.min(reps, 15) / 30))
 export function movement(t: Training, id: string) {
   const e = library.find((x) => x.id === id) ?? t.custom.find((x) => x.id === id)
   if (!e) throw Error('Exercise not found.')
@@ -107,10 +124,14 @@ export function asUnit(p: Template, unit: Unit): Template {
     goal: p.goal,
     unit,
     blocks: p.blocks.map((b) => ({
+      ...b,
       exercise: b.exercise,
       sets: b.sets.map((s) => ({
         ...s,
         weight: round(convert(s.weight, p.unit, unit)),
+        ...(s.distance !== undefined
+          ? { distance: round(convertDistance(s.distance, p.unit, unit)) }
+          : {}),
         done: false,
       })),
     })),
@@ -151,25 +172,43 @@ export const duration = (sec: number) =>
     .map((n) => String(n).padStart(2, '0'))
     .join(':')
 export const completed = (blocks: Block[]) => blocks.flatMap((b) => b.sets.filter((s) => s.done))
-export const inputValid = (e: Exercise, s: SetLine) =>
-  e.method === 'Duration'
-    ? s.seconds > 0
-    : s.reps > 0 && (e.method !== 'Weight & reps' || s.weight > 0)
+export const inputValid = (e: Exercise, s: SetLine) => {
+  if (isDistanceMethod(e.method)) return (s.distance ?? 0) > 0 || s.seconds > 0
+  if (e.method === 'Duration') return s.seconds > 0
+  if (e.method === 'Weight & reps') return s.reps > 0 && s.weight > 0
+  if (hasWeight(e.method)) return s.reps > 0 && s.weight >= 0
+  return s.reps > 0
+}
 export function stats(w: Template, unit: Unit, id?: string) {
   const lines = completed(w.blocks.filter((b) => !id || b.exercise === id))
+  const working = lines.filter((s) => s.kind !== 'warmup')
   return {
     sets: lines.length,
-    reps: lines.reduce((sum, s) => sum + s.reps, 0),
+    reps: working.reduce((sum, s) => sum + s.reps, 0),
     seconds: lines.reduce((sum, s) => sum + s.seconds, 0),
-    volume: round(lines.reduce((sum, s) => sum + s.reps * convert(s.weight, w.unit, unit), 0)),
-    load: round(Math.max(0, ...lines.map((s) => convert(s.weight, w.unit, unit)))),
-    bestReps: Math.max(0, ...lines.map((s) => s.reps)),
+    volume: round(working.reduce((sum, s) => sum + s.reps * convert(s.weight, w.unit, unit), 0)),
+    load: round(Math.max(0, ...working.map((s) => convert(s.weight, w.unit, unit)))),
+    bestReps: Math.max(0, ...working.map((s) => s.reps)),
     bestTime: Math.max(0, ...lines.map((s) => s.seconds)),
   }
+}
+export function workoutE1RM(w: Template, unit: Unit, id?: string) {
+  const working = completed(w.blocks.filter((b) => !id || b.exercise === id)).filter(
+    (s) => s.kind !== 'warmup' && s.weight > 0 && s.reps > 0,
+  )
+  return round(
+    Math.max(0, ...working.map((s) => estimate1RM(convert(s.weight, w.unit, unit), s.reps))),
+  )
+}
+export function workoutDistance(w: Template, unit: Unit, id?: string) {
+  const lines = completed(w.blocks.filter((b) => !id || b.exercise === id))
+  return round(lines.reduce((sum, s) => sum + convertDistance(s.distance ?? 0, w.unit, unit), 0))
 }
 export const metrics = {
   volume: 'Volume',
   load: 'Heaviest set',
+  e1rm: 'Est. 1RM',
+  distance: 'Distance',
   bestReps: 'Best set',
   bestTime: 'Longest interval',
   reps: 'Total reps',
@@ -178,23 +217,31 @@ export const metrics = {
 }
 export type Metric = keyof typeof metrics
 export const metricLabel = (key: Metric, unit: Unit) =>
-  key === 'volume' || key === 'load'
+  key === 'volume' || key === 'load' || key === 'e1rm'
     ? unit
-    : key === 'bestTime' || key === 'seconds'
-      ? 'sec'
-      : key === 'sets'
-        ? 'sets'
-        : 'reps'
+    : key === 'distance'
+      ? unit === 'kg'
+        ? 'km'
+        : 'mi'
+      : key === 'bestTime' || key === 'seconds'
+        ? 'sec'
+        : key === 'sets'
+          ? 'sets'
+          : 'reps'
 export function measures(e: Exercise): Metric[] {
-  return e.method === 'Duration'
-    ? ['seconds', 'bestTime', 'sets']
-    : e.method === 'Reps'
-      ? ['bestReps', 'reps', 'sets']
-      : ['load', 'volume', 'bestReps', 'reps', 'sets']
+  if (isDistanceMethod(e.method)) return ['distance', 'seconds', 'bestTime', 'sets']
+  if (e.method === 'Duration') return ['seconds', 'bestTime', 'sets']
+  if (e.method === 'Reps') return ['bestReps', 'reps', 'sets']
+  return ['load', 'volume', 'e1rm', 'bestReps', 'reps', 'sets']
 }
 export const timeline = (t: Training, id: string, unit: Unit) =>
   t.history
-    .map((w) => ({ w, ...stats(w, unit, id) }))
+    .map((w) => ({
+      w,
+      ...stats(w, unit, id),
+      e1rm: workoutE1RM(w, unit, id),
+      distance: workoutDistance(w, unit, id),
+    }))
     .filter((x) => x.sets)
     .sort((a, b) => a.w.ended - b.w.ended)
 export function records(t: Training, id: string, unit: Unit) {
@@ -221,7 +268,13 @@ export function previous(t: Training, id: string, unit: Unit) {
     row?.w.blocks
       .find((b) => b.exercise === id)
       ?.sets.filter((x) => x.done)
-      .map((x) => ({ ...x, weight: round(convert(x.weight, row.w.unit, unit)) })) ?? []
+      .map((x) => ({
+        ...x,
+        weight: round(convert(x.weight, row.w.unit, unit)),
+        ...(x.distance !== undefined
+          ? { distance: round(convertDistance(x.distance, row.w.unit, unit)) }
+          : {}),
+      })) ?? []
   )
 }
 export function slots(p: Program) {
@@ -303,6 +356,11 @@ export function checkTemplate(t: Training, p: Template, live = false) {
   for (const b of p.blocks) {
     const e = movement(t, b.exercise)
     check(
+      b.superset === undefined ||
+        (typeof b.superset === 'string' && /^[A-Z0-9_-]{1,16}$/.test(b.superset)),
+      'Invalid superset label.',
+    )
+    check(
       Array.isArray(b.sets) && b.sets.length && b.sets.length <= 100,
       'Use 1–100 sets per exercise.',
     )
@@ -312,12 +370,20 @@ export function checkTemplate(t: Training, p: Template, live = false) {
           int(s.reps, 100000) &&
           int(s.seconds, 86400) &&
           int(s.rest, 3600) &&
-          quantity(s.weight, 100000),
+          quantity(s.weight, 100000) &&
+          (s.distance === undefined || quantity(s.distance, 10000)) &&
+          (s.kind === undefined || setKinds.includes(s.kind)) &&
+          (s.rpe === undefined ||
+            (Number.isFinite(s.rpe) &&
+              s.rpe >= 6 &&
+              s.rpe <= 10 &&
+              Math.round(s.rpe * 2) === s.rpe * 2)),
         'Check your set values. Rest must be between 0 and 3,600 seconds.',
       )
       check(
-        (e.method === 'Weight & reps' || s.weight === 0) &&
-          (e.method === 'Duration' ? s.reps === 0 : s.seconds === 0),
+        (hasWeight(e.method) || s.weight === 0) &&
+          (isTimedMethod(e.method) ? s.reps === 0 : s.seconds === 0) &&
+          (isDistanceMethod(e.method) || !s.distance),
         'Use the correct fields for this exercise.',
       )
       check(!s.done || inputValid(e, s), 'Enter the result before checking a set.')
@@ -398,7 +464,22 @@ export function checkHealthDay(x: HealthDay) {
   )
 }
 export function checkTraining(t: Training) {
-  check(int(t.revision) && typeof t.suggestions === 'boolean')
+  check(
+    int(t.revision) &&
+      typeof t.suggestions === 'boolean' &&
+      (t.keepAwake === undefined || typeof t.keepAwake === 'boolean') &&
+      (t.healthWrite === undefined || typeof t.healthWrite === 'boolean'),
+  )
+  if (t.exerciseNotes !== undefined) {
+    check(
+      t.exerciseNotes &&
+        typeof t.exerciseNotes === 'object' &&
+        !Array.isArray(t.exerciseNotes) &&
+        Object.entries(t.exerciseNotes).every(
+          ([k, v]) => identity(k) && typeof v === 'string' && v.length <= 1000,
+        ),
+    )
+  }
   for (const list of [
     t.custom,
     t.templates,
@@ -417,7 +498,7 @@ export function checkTraining(t: Training) {
       unique(t.history.map((x) => x.id)),
   )
   check(
-    unique(t.history.map((x) => x.tx)) &&
+    unique(t.history.filter((x) => x.tx).map((x) => x.tx)) &&
       unique(t.history.flatMap((x) => (x.slot ? [x.slot] : []))) &&
       unique(t.history.flatMap((x) => (x.external ? [x.external] : []))),
   )
@@ -444,14 +525,17 @@ export function checkTraining(t: Training) {
         int(w.ended) &&
         w.ended >= w.started &&
         int(w.duration) &&
-        textOk(w.tx) &&
+        (w.origin === 'Imported' ? w.tx === '' : textOk(w.tx)) &&
         (!w.external || identity(w.external)),
     )
     check(w.duration <= Math.ceil((w.ended - w.started) / 1000))
     check(
-      w.origin === 'Apple Health'
-        ? !!w.external && w.id.startsWith('hk-') && !w.blocks.length && w.duration > 0
-        : w.origin === 'Manual' &&
+      isHealthOrigin(w.origin)
+        ? !!w.external &&
+            (w.origin === 'Health Connect' ? w.id.startsWith('hc-') : w.id.startsWith('hk-')) &&
+            !w.blocks.length &&
+            w.duration > 0
+        : (w.origin === 'Manual' || w.origin === 'Imported') &&
             w.blocks.length > 0 &&
             w.blocks.every((b) => b.sets.every((s) => s.done)),
     )

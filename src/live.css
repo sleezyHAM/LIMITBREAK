@@ -124,6 +124,28 @@
 .live .score-row strong {
   flex-shrink: 0;
 }
+.boss-card {
+  background: radial-gradient(ellipse at top right, #5c282866, transparent 70%), var(--panel);
+  border-color: #e37b6855;
+}
+.boss-hp {
+  display: grid;
+  gap: 6px;
+}
+.boss-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: #14171f;
+  overflow: hidden;
+  border: 1px solid #ffffff1a;
+}
+.boss-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e05a4f, #e3b968);
+  transition: width 0.25s ease;
+}
 .manual summary,
 .guild-invite summary {
   cursor: pointer;

@@ -11,7 +11,14 @@ import { rules } from '../rules.ts'
 import { type Rival, validRival, samePlayer } from '../rivals.ts'
 import { day, week, active, apply, totals, type Entry, type Save } from '../engine.ts'
 
-import { meals, nutrients, type FoodEntry } from '../food.ts'
+import {
+  meals,
+  nutrients,
+  recipePerServing,
+  type FoodEntry,
+  type NutritionTargets,
+  type SavedFood,
+} from '../food.ts'
 import { validDay } from '../missions.ts'
 
 export const circles = ['Marriage', 'Fatherhood', 'Family'] as const
@@ -88,6 +95,9 @@ export type Realm = {
   devotions?: Devotion[]
   live?: import('../live.ts').Guild
   foods?: FoodEntry[]
+  savedFoods?: SavedFood[]
+  nutritionTargets?: NutritionTargets
+  water?: Record<string, number>
   rivals?: Rival[]
   revision: number
   logs: Log[]
@@ -209,8 +219,12 @@ export type Action =
     }
   | { op: 'guild'; guild?: import('../live.ts').Guild }
   | { op: 'rival'; score: Rival; remove?: boolean }
-  | { op: 'food'; value: FoodEntry }
+  | { op: 'food'; value: FoodEntry; saveToLibrary?: boolean }
   | { op: 'removeFood'; id: string }
+  | { op: 'savedFood'; value: SavedFood }
+  | { op: 'removeSavedFood'; id: string }
+  | { op: 'nutritionTargets'; value: NutritionTargets }
+  | { op: 'water'; date: string; totalMl: number }
   | { op: 'entry'; value: Log; credit: boolean; target?: FamilyTarget; newMembers?: Log[] }
   | { op: 'remove'; id: string }
   | { op: 'reward'; value: Reward }
@@ -256,6 +270,61 @@ function checkFood(x: FoodEntry) {
       'Check the nutrition values.',
     )
   }
+}
+function checkSavedFood(x: SavedFood) {
+  check(
+    id(x.id) &&
+      (x.kind === 'Food' || x.kind === 'Drink') &&
+      str(x.name, 100) &&
+      x.name.trim() &&
+      str(x.portion, 60) &&
+      (x.notes === undefined || str(x.notes, 500)) &&
+      (x.yieldServings === undefined ||
+        (Number.isFinite(x.yieldServings) && x.yieldServings >= 0.01 && x.yieldServings <= 1000)),
+    'Check the saved food or recipe details.',
+  )
+  for (const k of nutrients) {
+    const n = x[k]
+    check(
+      n === undefined || (Number.isFinite(n) && n >= 0 && n <= 1000000),
+      'Check the nutrition values.',
+    )
+  }
+  if (x.ingredients !== undefined) {
+    check(Array.isArray(x.ingredients) && x.ingredients.length <= 50)
+    for (const ing of x.ingredients) {
+      check(
+        str(ing.name, 100) &&
+          ing.name.trim() &&
+          Number.isFinite(ing.servings) &&
+          ing.servings >= 0.01 &&
+          ing.servings <= 1000 &&
+          (ing.portion === undefined || str(ing.portion, 60)),
+        'Check each recipe ingredient.',
+      )
+      for (const k of nutrients) {
+        const n = ing[k]
+        check(
+          n === undefined || (Number.isFinite(n) && n >= 0 && n <= 1000000),
+          'Check ingredient nutrition values.',
+        )
+      }
+    }
+  }
+}
+function checkTargets(t: NutritionTargets) {
+  check(t && typeof t === 'object' && !Array.isArray(t), 'Invalid nutrition targets.')
+  for (const k of nutrients) {
+    const n = t[k]
+    check(
+      n === undefined || (Number.isFinite(n) && n >= 0 && n <= 100000),
+      'Check your macro targets.',
+    )
+  }
+  check(
+    t.waterMl === undefined || (Number.isFinite(t.waterMl) && t.waterMl >= 0 && t.waterMl <= 50000),
+    'Check your daily water target.',
+  )
 }
 export const canTag = (k: Kind) => k === 'Memory' || k === 'Plan' || k === 'Bucket list'
 export function memoriesFor(logs: Log[], profileId: string) {
@@ -365,6 +434,18 @@ export function checkRealm(s: Save) {
     check(Array.isArray(r.foods))
     r.foods.forEach(checkFood)
     check(unique(r.foods.map((x) => x.id)))
+  }
+  if (r.savedFoods !== undefined) {
+    check(Array.isArray(r.savedFoods) && r.savedFoods.length <= 500)
+    r.savedFoods.forEach(checkSavedFood)
+    check(unique(r.savedFoods.map((x) => x.id)))
+  }
+  if (r.nutritionTargets !== undefined) checkTargets(r.nutritionTargets)
+  if (r.water !== undefined) {
+    check(r.water && typeof r.water === 'object' && !Array.isArray(r.water))
+    for (const [k, v] of Object.entries(r.water)) {
+      check(validDay(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 50000)
+    }
   }
   r.logs.forEach(checkLog)
   const profiles = new Set(r.logs.filter((x) => x.kind === 'Profile').map((x) => x.id))
@@ -562,12 +643,77 @@ export function change(s: Save, cmd: RealmCommand, now: Date) {
       checkFood(x)
       check(x.date <= d, 'Select today or a past date.')
       r.foods = [x, ...(r.foods ?? []).filter((y) => y.id !== x.id)]
+      if (c.saveToLibrary) {
+        const libItem: SavedFood = {
+          id: uid(),
+          name: x.name.trim(),
+          kind: x.kind,
+          portion: x.portion.trim(),
+          notes: x.notes,
+          ...(x.kcal !== undefined ? { kcal: x.kcal } : {}),
+          ...(x.protein !== undefined ? { protein: x.protein } : {}),
+          ...(x.carbs !== undefined ? { carbs: x.carbs } : {}),
+          ...(x.fat !== undefined ? { fat: x.fat } : {}),
+        }
+        checkSavedFood(libItem)
+        const existing = (r.savedFoods ?? []).filter(
+          (y) => y.name.toLowerCase() !== libItem.name.toLowerCase(),
+        )
+        check(existing.length < 500, 'Saved food library limit reached.')
+        r.savedFoods = [libItem, ...existing]
+      }
       break
     }
     case 'removeFood':
       check(r.foods && r.foods.some((x) => x.id === c.id), 'Entry already removed.')
       r.foods = r.foods.filter((x) => x.id !== c.id)
       break
+    case 'savedFood': {
+      const x = { ...c.value, name: c.value.name.trim(), portion: c.value.portion.trim() }
+      if (x.ingredients && x.ingredients.length > 0) {
+        const computed = recipePerServing(x.ingredients, x.yieldServings ?? 1)
+        for (const key of nutrients) {
+          if (computed[key] !== undefined) x[key] = computed[key]
+          else delete x[key]
+        }
+      }
+      checkSavedFood(x)
+      const list = (r.savedFoods ?? []).filter((y) => y.id !== x.id)
+      check(list.length < 500, 'Saved food library limit reached.')
+      r.savedFoods = [x, ...list]
+      break
+    }
+    case 'removeSavedFood':
+      check(r.savedFoods && r.savedFoods.some((x) => x.id === c.id), 'Saved food already removed.')
+      r.savedFoods = r.savedFoods.filter((x) => x.id !== c.id)
+      break
+    case 'nutritionTargets': {
+      checkTargets(c.value)
+      const cleaned: NutritionTargets = {}
+      for (const k of [...nutrients, 'waterMl'] as const) {
+        const val = c.value[k]
+        if (val !== undefined && val > 0) cleaned[k] = val
+      }
+      r.nutritionTargets = Object.keys(cleaned).length ? cleaned : undefined
+      break
+    }
+    case 'water': {
+      check(
+        validDay(c.date) &&
+          c.date <= d &&
+          typeof c.totalMl === 'number' &&
+          Number.isFinite(c.totalMl) &&
+          c.totalMl >= 0 &&
+          c.totalMl <= 50000,
+        'Enter a valid daily water total.',
+      )
+      const next = { ...(r.water ?? {}) }
+      const rounded = Math.round(c.totalMl)
+      if (rounded > 0) next[c.date] = rounded
+      else delete next[c.date]
+      r.water = Object.keys(next).length ? next : undefined
+      break
+    }
     case 'entry': {
       const x = c.value
       checkLog(x)

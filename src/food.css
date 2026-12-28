@@ -134,6 +134,54 @@
 .daily-nutrition button small {
   font-size: 12px;
 }
+.target-bar {
+  height: 5px;
+  margin: 6px 10px 0;
+  border-radius: 999px;
+  background: #ffffff14;
+  overflow: hidden;
+}
+.target-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #59d5a1, #e3b968);
+}
+.water-card {
+  gap: 10px;
+}
+.water-card b {
+  font: 700 28px/1.1 var(--heading);
+  color: #7cc5ff;
+}
+.water-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: #ffffff14;
+  overflow: hidden;
+}
+.water-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #57a9ff, #75d6ab);
+}
+.recipe-ing {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: #0003;
+  border: 1px solid var(--line);
+}
+.barcode-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.barcode-row input {
+  flex: 1;
+}
 @media (max-width: 405px) {
   .daily-nutrition button {
     padding: 11px 9px;

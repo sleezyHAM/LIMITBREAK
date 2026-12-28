@@ -13,6 +13,7 @@ import {
   Trophy,
   Crown,
   Swords,
+  Flame,
   Link2,
   Share2,
   Copy,
@@ -20,6 +21,8 @@ import {
   Radio,
   Check,
 } from 'lucide-react'
+import { androidShareText, isAndroidHost } from './android.ts'
+import { weeklyBoss } from './boss.ts'
 import { keys, names } from './rules.ts'
 import { Wire, channelFor } from './relay.ts'
 import {
@@ -291,6 +294,14 @@ function Invite({ g, ui }: { g: Guild; ui: UI }) {
   const url = location.origin + '/#guild=' + invitation(g)
   async function share(copy: boolean) {
     try {
+      if (!copy && isAndroidHost()) {
+        await androidShareText(
+          'Join ' + g.room + ' · LIMITBREAK',
+          'Join ' + g.room + ' on LIMITBREAK',
+          url,
+        )
+        return
+      }
       if (!copy && navigator.share) {
         await navigator.share({ title: 'Join ' + g.room + ' · LIMITBREAK', url })
         return
@@ -363,7 +374,12 @@ function Board({ guild: g, me, ui }: { guild: Guild; me: Player; ui: UI }) {
     else window.location.reload()
   }
   const incoming = duels.filter((d) => d.state === 'Incoming').length
-  const tabs = ['Standings', 'Duels', 'Champions']
+  const tabs = ['Standings', 'Co-op Boss', 'Duels', 'Champions']
+  const weekRows = ranking(players, 'Week', g.start, now)
+  const boss = weeklyBoss(
+    weekAt(now),
+    weekRows.map(({ p, score }) => ({ id: p.id, name: title(p), score: score ?? 0 })),
+  )
   const end = season + SEASON
   const notice =
     status === 'Live'
@@ -482,6 +498,51 @@ function Board({ guild: g, me, ui }: { guild: Guild; me: Player; ui: UI }) {
                   activity logs are shared.
                 </small>
               )}
+            </section>
+          )}
+          {show === 'Co-op Boss' && (
+            <section className="panel stack boss-card">
+              <div className="between">
+                <span className="eyebrow">
+                  <Flame size={15} /> Weekly Co-op Raid · Tier {boss.tier}
+                </span>
+                {boss.defeatedCount > 0 && (
+                  <strong className="gold">{boss.defeatedCount} defeated</strong>
+                )}
+              </div>
+              <h2>{boss.name}</h2>
+              <small>{boss.title}</small>
+              <div className="boss-hp">
+                <div className="between">
+                  <strong>
+                    {boss.remainingHp.toLocaleString()} / {boss.tierHp.toLocaleString()} HP left
+                  </strong>
+                  <small>{Math.round(boss.progress * 100)}% dealt</small>
+                </div>
+                <div className="boss-bar">
+                  <span style={{ width: `${Math.max(0, (1 - boss.progress) * 100)}%` }} />
+                </div>
+              </div>
+              <p>
+                Every guild member’s weekly XP chips down the shared boss HP together. Defeat Tier{' '}
+                {boss.tier} to summon Tier {boss.tier + 1}.
+              </p>
+              <div>
+                {boss.contributors.map((c) => (
+                  <div key={c.id} className="score-row">
+                    <strong>{boss.mvp?.id === c.id ? <Crown size={18} /> : '·'}</strong>
+                    <span className="grow">
+                      {c.name}
+                      <small>{c.share}% of party damage</small>
+                    </span>
+                    <b>{c.damage.toLocaleString()} DMG</b>
+                  </div>
+                ))}
+              </div>
+              <small>
+                Total guild damage this week: {boss.totalDamage.toLocaleString()} XP. Boss resets
+                every Monday UTC.
+              </small>
             </section>
           )}
           {show === 'Duels' && (
