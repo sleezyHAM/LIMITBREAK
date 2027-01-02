@@ -1,3 +1,4 @@
+import { checkWarrior, type Warrior } from '../warrior.ts'
 import {
   setDutyTerms,
   type DutyTerms,
@@ -88,6 +89,7 @@ export type Realm = {
   devotions?: Devotion[]
   live?: import('../live.ts').Guild
   foods?: FoodEntry[]
+  warrior?: Warrior
   rivals?: Rival[]
   revision: number
   logs: Log[]
@@ -209,6 +211,7 @@ export type Action =
     }
   | { op: 'guild'; guild?: import('../live.ts').Guild }
   | { op: 'rival'; score: Rival; remove?: boolean }
+  | { op: 'warrior'; value: Warrior; entries?: FoodEntry[] }
   | { op: 'food'; value: FoodEntry }
   | { op: 'removeFood'; id: string }
   | { op: 'entry'; value: Log; credit: boolean; target?: FamilyTarget; newMembers?: Log[] }
@@ -361,6 +364,7 @@ export function checkRealm(s: Save) {
       r.rivals.every((row, i) => r.rivals!.findIndex((o) => samePlayer(row.name, o.name)) === i),
     )
   }
+  if (r.warrior !== undefined) checkWarrior(r.warrior)
   if (r.foods !== undefined) {
     check(Array.isArray(r.foods))
     r.foods.forEach(checkFood)
@@ -555,6 +559,28 @@ export function change(s: Save, cmd: RealmCommand, now: Date) {
         'Your board holds 50 friends. Remove a score to make room.',
       )
       r.rivals = c.remove ? kept : [...kept, row]
+      break
+    }
+    case 'warrior': {
+      checkWarrior(c.value)
+      check(
+        Object.keys(c.value.days).every((date) => date <= d),
+        'Select today or a past date.',
+      )
+      if (c.entries?.length) {
+        const occupied = new Set((r.foods ?? []).map((x) => x.date))
+        for (const entry of c.entries) {
+          checkFood(entry)
+          check(
+            entry.date <= d && !occupied.has(entry.date),
+            'Food log changed. Review the import again.',
+          )
+        }
+        const combined = [...c.entries, ...(r.foods ?? [])]
+        check(unique(combined.map((x) => x.id)), 'Duplicate food entry.')
+        r.foods = structuredClone(combined)
+      }
+      r.warrior = structuredClone(c.value)
       break
     }
     case 'food': {

@@ -39,6 +39,7 @@ import {
 
 import { Library, LibraryLink } from './knowledge/index.tsx'
 import { Training, TrainingLink } from './training/index.tsx'
+import { Warrior, WarriorLink } from './warrior-page.tsx'
 import { FoodLog } from './food-log.tsx'
 import { Life } from './realm/life.tsx'
 import { Portal, Player, ProfileLinks, Hall } from './realm/hall.tsx'
@@ -204,8 +205,9 @@ export function Home(ui: UI) {
   return (
     <>
       <Hero {...ui} />
+      <WarriorLink ui={ui} />
       <RivalLink ui={ui} />
-      <CloudLink ui={ui} />
+      {!location.hostname.endsWith('.chatgpt.site') && <CloudLink ui={ui} />}
       <BackupLink ui={ui} reminder />
       <div className="attributes">
         <Heading action={<LinkButton onClick={() => ui.go('Skills')}>View skills</LinkButton>}>
@@ -365,7 +367,7 @@ export function Profile(ui: UI) {
           </div>
           <p>Become your highest-level self.</p>
           <ProfileLinks {...ui} />
-          <CloudLink ui={ui} />
+          {!location.hostname.endsWith('.chatgpt.site') && <CloudLink ui={ui} />}
           <BackupLink ui={ui} />
           <button className="secondary guide-profile" onClick={() => ui.open('tutorials')}>
             <BookOpenText size={19} />
@@ -408,6 +410,7 @@ export const pages = {
   'Faith & Religion': Faith,
   Hygiene,
   'Weekly rivals': Rivals,
+  Warrior,
   'Food log': FoodLog,
   Home,
   Skills,

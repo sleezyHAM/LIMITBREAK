@@ -4,6 +4,12 @@ Become your highest-level self.
 
 An iPhone-first, local-first RPG progression app. This workspace contains web release 0.7.0 and a read-only HealthKit adapter for a future native iOS host. [Open LIMITBREAK](https://limitbreak-ascent.pages.dev/) or read the [installation, privacy and release checklist](docs/release.md).
 
+## Warrior
+
+Open **Home → Warrior** or **Training → Warrior tracker**. Set daily goals and an optional birthday checkpoint. Under **Progress**, add monthly weight and body fat targets. **Food log → Add entry → Nutrition & notes** takes per-serving values. The diary and Warrior use the same entries and selected date. Training history and available Health records fill in check-ins. Warrior XP rewards logging and recovery and is separate from character XP.
+
+To move from the standalone tracker, use **Export backup** there, then **Warrior → Import Warrior backup** here. Confirm the preview to replace goals and merge check-ins. Existing manual fields take priority. Dates with food already logged skip imported foods to prevent duplicates. Keep backups private and check your totals before removing the original.
+
 ## Daily life
 
 Open **The Daily Five** from Home for chores and errands. Finish five different tasks in the same local day to earn 5 Daily Five XP once. Starting from zero, Level 2 takes 20 qualifying days. Repeating tasks return daily. Unfinished errands stay on your list. Choose **Require The Daily Five** in Balanced or Hardcore to lose 1 Daily Five XP for each task short of five per day after grace.

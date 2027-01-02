@@ -605,6 +605,7 @@ function App() {
     [problem, issue] = useState('')
   const [epoch, reset] = useState(0)
   const [save, update] = useState<Save>()
+  const [diaryDate, setDiaryDate] = useState('')
   const [page, setPage] = useState<Page>('Home')
   const [modal, setModal] = useState<ModalState>()
   const [restore, setRestore] = useState<Save>()
@@ -781,6 +782,7 @@ function App() {
   }
   function go(p: Page) {
     close()
+    if (!['Food log', 'Warrior'].includes(p)) setDiaryDate('')
     setPage(p)
     window.scrollTo(0, 0)
   }
@@ -875,6 +877,8 @@ function App() {
     )
   const ui: UI = {
     ...snapshot(save),
+    diaryDate,
+    setDiaryDate,
     page,
     go,
     open,

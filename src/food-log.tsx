@@ -1,3 +1,4 @@
+import { MacroBars } from './warrior-page.tsx'
 import { useState } from 'react'
 import {
   ChevronLeft,
@@ -177,7 +178,13 @@ function Editor({ ui, draft, finish }: { ui: UI; draft: Draft; finish: (date?: s
             placeholder="e.g. 1 bowl, 8 fl oz or 100 g"
           />
         </label>
-        <details open={nutrients.some((key) => item[key] !== undefined) || !!item.notes}>
+        <details
+          open={
+            !!ui.save.realm.warrior ||
+            nutrients.some((key) => item[key] !== undefined) ||
+            !!item.notes
+          }
+        >
           <summary>Nutrition & notes (optional)</summary>
           <div className="stack">
             <p>Enter values for one serving. Leave unknown values blank.</p>
@@ -204,6 +211,17 @@ function Editor({ ui, draft, finish }: { ui: UI; draft: Draft; finish: (date?: s
                   For {preview.servings} {preview.servings === 1 ? 'serving' : 'servings'}
                 </small>
                 <Totals items={[preview]} />
+                <p>Daily totals after saving</p>
+                <MacroBars
+                  ui={ui}
+                  entries={[
+                    ...foodDay(ui.save.realm.foods ?? [], preview.date).filter(
+                      (x) => x.id !== preview.id,
+                    ),
+                    preview,
+                  ]}
+                  compact
+                />
               </div>
             )}
             <label>
@@ -244,13 +262,19 @@ export function FoodLog(ui: UI) {
     save: { realm },
   } = ui
   const items = realm.foods ?? []
-  const [chosen, choose] = useState('')
+  const [chosen, choose] = useState(ui.diaryDate ?? '')
   const date = chosen || today
   const [history, show] = useState(false)
   const [query, search] = useState('')
   const [limit, more] = useState(30)
   const [draft, set] = useState<Draft>()
   const entries = foodDay(items, date)
+  const recent = new Map<string, FoodEntry>()
+  for (const item of items) {
+    const key = item.name.trim().toLowerCase()
+    if (!recent.has(key)) recent.set(key, item)
+    if (recent.size === 6) break
+  }
   const matches = history
     ? items
         .filter((x) =>
@@ -263,6 +287,7 @@ export function FoodLog(ui: UI) {
     : []
   function select(d: string) {
     if (validDay(d) && d <= today) {
+      ui.setDiaryDate?.(d === today ? '' : d)
       choose(d === today ? '' : d)
       show(false)
     }
@@ -312,6 +337,33 @@ export function FoodLog(ui: UI) {
           </button>
         }
       />
+      <section className="stack panel">
+        <div className="between">
+          <h2>{date === today ? 'Today’s goals' : when(date)}</h2>
+          <button className="textbtn" onClick={() => ui.go('Warrior')}>
+            Warrior tracker
+          </button>
+        </div>
+        <MacroBars ui={ui} entries={entries} />
+        {!realm.warrior && <small>Example goals · Open Warrior to import or set your own.</small>}
+        {items.length > 0 && !history && (
+          <details>
+            <summary>Quick add · Recent foods</summary>
+            <div className="stack">
+              {Array.from(recent.values()).map((x) => (
+                <button
+                  className="secondary wide"
+                  key={x.id}
+                  onClick={() => start(create(date, x))}
+                >
+                  <Plus size={16} />
+                  <span style={{ overflowWrap: 'anywhere' }}>{x.name}</span>
+                </button>
+              ))}
+            </div>
+          </details>
+        )}
+      </section>
       <DailyNutrition ui={ui} />
       <div className="split meal-log">
         <section className="stack panel">

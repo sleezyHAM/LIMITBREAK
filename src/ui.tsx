@@ -75,6 +75,7 @@ export type Page =
   | 'The Daily Five'
   | 'Faith & Religion'
   | 'Hygiene'
+  | 'Warrior'
   | 'Food log'
   | 'Training'
   | 'Library'
@@ -149,6 +150,8 @@ export function snapshot(save: Save) {
 }
 export type UI = ReturnType<typeof snapshot> & {
   page: Page
+  diaryDate?: string
+  setDiaryDate?: (value: string) => void
   go: (page: Page) => void
   open: (sheet: Sheet, id?: string, target?: FamilyTarget) => void
   close: () => void
@@ -292,6 +295,7 @@ export function Header({ page, go, open, t }: UI) {
                   (key === 'Home' && page === 'Weekly rivals') ||
                   ([
                     'Hygiene',
+                    'Warrior',
                     'Food log',
                     'Training',
                     'Library',

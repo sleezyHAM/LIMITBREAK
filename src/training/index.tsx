@@ -227,6 +227,10 @@ export function Training(ui: UI) {
       </div>
       {tab === 'Train' && (
         <>
+          <button className="secondary wide" onClick={() => ui.go('Warrior')}>
+            <Swords size={18} />
+            Warrior tracker
+          </button>
           <WeeklyLink ui={ui} />
           <div className="journal-actions">
             <button onClick={() => go('Planner')}>
